@@ -5,11 +5,12 @@ import {
   Phone,
   MessageSquareText,
   Mic,
-  ShieldCheck,
-  Sparkles,
   LoaderCircle,
   PhoneOff,
   Send,
+  AudioLines,
+  ArrowRight,
+  Brain,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import type {
 
 type Integrations = {
   openai: boolean;
+  elevenLabs: boolean;
   twilioVoice: boolean;
   twilioWhatsApp: boolean;
 };
@@ -34,13 +36,15 @@ type Integrations = {
 const emptyPersona: PersonaSettings = {
   displayName: "Saurav",
   ownerWhatsApp: "",
+  personalPhone: "",
+  twinPhone: "",
   greeting: "",
   aboutYou: "",
   speakingStyle: "",
   commonPhrases: "",
-  canCommitTo: "",
-  neverDo: "",
-  escalateWhen: "",
+  knowledge: "",
+  boundaries: "",
+  elevenLabsVoiceId: "",
   agentEnabled: true,
 };
 
@@ -48,6 +52,7 @@ export function Dashboard() {
   const [persona, setPersona] = useState<PersonaSettings>(emptyPersona);
   const [integrations, setIntegrations] = useState<Integrations>({
     openai: false,
+    elevenLabs: false,
     twilioVoice: false,
     twilioWhatsApp: false,
   });
@@ -102,7 +107,7 @@ export function Dashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(persona),
       });
-      if (!res.ok) throw new Error("Could not save persona");
+      if (!res.ok) throw new Error("Could not save profile");
       const data = await res.json();
       setPersona(data.persona);
       setIntegrations(data.integrations);
@@ -181,7 +186,7 @@ export function Dashboard() {
     return (
       <div className="flex flex-1 items-center justify-center gap-3 p-10 text-muted-foreground">
         <LoaderCircle className="size-5 animate-spin" />
-        Loading StandIn…
+        Loading Twin…
       </div>
     );
   }
@@ -192,20 +197,21 @@ export function Dashboard() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-heading text-4xl font-extrabold tracking-tight text-primary sm:text-5xl">
-              StandIn
+              Twin
             </p>
-            <p className="mt-2 max-w-xl text-base text-muted-foreground sm:text-lg">
-              Answers your calls like you, then drops a WhatsApp brief so you
-              only reconnect when it matters.
+            <p className="mt-2 max-w-2xl text-base text-muted-foreground sm:text-lg">
+              Phase 1: replace yourself on the call. Your twin answers as you —
+              same vibe, your cloned voice — and only you get the WhatsApp
+              brief afterwards.
             </p>
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-border/80 bg-card/80 px-4 py-3 shadow-sm backdrop-blur">
             <div>
               <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
-                Agent
+                Twin
               </p>
               <p className="font-medium">
-                {persona.agentEnabled ? "Live screening" : "Paused"}
+                {persona.agentEnabled ? "Answering as you" : "Paused"}
               </p>
             </div>
             <Switch
@@ -218,15 +224,22 @@ export function Dashboard() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge variant={integrations.openai ? "default" : "secondary"}>
-            {integrations.openai ? "OpenAI connected" : "OpenAI mock mode"}
+            {integrations.openai ? "ChatGPT brain on" : "ChatGPT key needed"}
+          </Badge>
+          <Badge variant={integrations.elevenLabs ? "default" : "secondary"}>
+            {integrations.elevenLabs
+              ? "Voice clone ready"
+              : "Voice clone (ElevenLabs) pending"}
           </Badge>
           <Badge variant={integrations.twilioVoice ? "default" : "secondary"}>
-            {integrations.twilioVoice ? "Twilio voice ready" : "Phone via Twilio later"}
+            {integrations.twilioVoice
+              ? "Phone line connected"
+              : "Phone line via call forward"}
           </Badge>
           <Badge variant={integrations.twilioWhatsApp ? "default" : "secondary"}>
             {integrations.twilioWhatsApp
-              ? "WhatsApp delivery live"
-              : "WhatsApp mocked in-app"}
+              ? "WhatsApp live"
+              : "WhatsApp brief mocked"}
           </Badge>
         </div>
       </header>
@@ -237,18 +250,50 @@ export function Dashboard() {
         </div>
       ) : null}
 
+      <section className="animate-soft-rise rounded-3xl border border-border/80 bg-card/75 p-5 shadow-sm backdrop-blur sm:p-6">
+        <div className="mb-3 flex items-center gap-2">
+          <Phone className="size-4 text-primary" />
+          <h2 className="font-heading text-xl font-semibold">
+            How your number activates the twin
+          </h2>
+        </div>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Your personal SIM cannot run AI audio by itself — the mobile network
+          only connects two phones. Phase 1 uses{" "}
+          <strong className="font-medium text-foreground">call forwarding</strong>:
+          when someone dials your number, the call is forwarded to your Twin
+          line. The twin talks as you (ChatGPT brain + your cloned voice). After
+          hang-up, only you get the WhatsApp summary.
+        </p>
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-2">
+          <Step label="Caller dials your phone" value={persona.personalPhone || "your number"} />
+          <ArrowRight className="hidden size-4 text-muted-foreground sm:block" />
+          <Step label="Forwarded to Twin line" value={persona.twinPhone || "Twilio / VoIP number"} />
+          <ArrowRight className="hidden size-4 text-muted-foreground sm:block" />
+          <Step label="Talks as you" value="ChatGPT + voice clone" />
+          <ArrowRight className="hidden size-4 text-muted-foreground sm:block" />
+          <Step label="Private brief" value="WhatsApp → you" />
+        </div>
+        <p className="mt-4 text-xs text-muted-foreground">
+          Twilio (or Telnyx / Vapi) is just the phone pipe that receives the
+          forwarded call — not a replacement for your identity. Without a
+          telephony pipe, there is nowhere for the carrier to send the audio.
+        </p>
+      </section>
+
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
         <section className="animate-soft-rise-delay space-y-5 rounded-3xl border border-border/80 bg-card/75 p-5 shadow-sm backdrop-blur sm:p-6">
           <div className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">Your voice profile</h2>
+            <AudioLines className="size-4 text-primary" />
+            <h2 className="font-heading text-xl font-semibold">Be you</h2>
           </div>
           <p className="text-sm text-muted-foreground">
-            Teach StandIn how you sound and what it may promise on your behalf.
+            No “I&apos;m busy / taking a message” energy. On the call, the twin{" "}
+            <em>is</em> you.
           </p>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Display name">
+            <Field label="Your name">
               <Input
                 value={persona.displayName}
                 onChange={(e) =>
@@ -256,7 +301,7 @@ export function Dashboard() {
                 }
               />
             </Field>
-            <Field label="Your WhatsApp (E.164)">
+            <Field label="WhatsApp for private briefs">
               <Input
                 placeholder="+9198XXXXXXXX"
                 value={persona.ownerWhatsApp}
@@ -265,9 +310,27 @@ export function Dashboard() {
                 }
               />
             </Field>
+            <Field label="Your personal phone">
+              <Input
+                placeholder="+91…"
+                value={persona.personalPhone}
+                onChange={(e) =>
+                  setPersona((p) => ({ ...p, personalPhone: e.target.value }))
+                }
+              />
+            </Field>
+            <Field label="Twin line (forward target)">
+              <Input
+                placeholder="Twilio number once issued"
+                value={persona.twinPhone}
+                onChange={(e) =>
+                  setPersona((p) => ({ ...p, twinPhone: e.target.value }))
+                }
+              />
+            </Field>
           </div>
 
-          <Field label="Opening greeting">
+          <Field label="How you pick up">
             <Textarea
               rows={2}
               value={persona.greeting}
@@ -276,7 +339,7 @@ export function Dashboard() {
               }
             />
           </Field>
-          <Field label="About you">
+          <Field label="Who you are">
             <Textarea
               rows={3}
               value={persona.aboutYou}
@@ -285,7 +348,7 @@ export function Dashboard() {
               }
             />
           </Field>
-          <Field label="Speaking style">
+          <Field label="How you talk">
             <Textarea
               rows={2}
               value={persona.speakingStyle}
@@ -295,7 +358,7 @@ export function Dashboard() {
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Phrases you use">
+            <Field label="Phrases you actually use">
               <Textarea
                 rows={3}
                 value={persona.commonPhrases}
@@ -304,38 +367,63 @@ export function Dashboard() {
                 }
               />
             </Field>
-            <Field label="Escalate when">
+            <Field label="Knowledge the twin can use">
               <Textarea
                 rows={3}
-                value={persona.escalateWhen}
+                value={persona.knowledge}
                 onChange={(e) =>
-                  setPersona((p) => ({ ...p, escalateWhen: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Allowed to commit">
-              <Textarea
-                rows={3}
-                value={persona.canCommitTo}
-                onChange={(e) =>
-                  setPersona((p) => ({ ...p, canCommitTo: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Never do">
-              <Textarea
-                rows={3}
-                value={persona.neverDo}
-                onChange={(e) =>
-                  setPersona((p) => ({ ...p, neverDo: e.target.value }))
+                  setPersona((p) => ({ ...p, knowledge: e.target.value }))
                 }
               />
             </Field>
           </div>
+          <Field label="Boundaries (still in character)">
+            <Textarea
+              rows={2}
+              value={persona.boundaries}
+              onChange={(e) =>
+                setPersona((p) => ({ ...p, boundaries: e.target.value }))
+              }
+            />
+          </Field>
+
+          <Separator />
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Mic className="size-4 text-primary" />
+              <h3 className="font-heading text-lg font-semibold">Voice clone</h3>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Record 1–3 minutes of clean speech in ElevenLabs (or upload
+              samples), then paste the Voice ID here. That audio is what callers
+              hear — ChatGPT only decides the words.
+            </p>
+            <Field label="ElevenLabs Voice ID">
+              <Input
+                placeholder="e.g. 21m00Tcm4TlvDq8ikWAM"
+                value={persona.elevenLabsVoiceId}
+                onChange={(e) =>
+                  setPersona((p) => ({
+                    ...p,
+                    elevenLabsVoiceId: e.target.value,
+                  }))
+                }
+              />
+            </Field>
+            <div className="flex items-start gap-2 rounded-2xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+              <Brain className="mt-0.5 size-3.5 shrink-0" />
+              <p>
+                Brain = ChatGPT / OpenAI. Voice = ElevenLabs clone. Phone pipe =
+                forward your SIM → Twin line. WhatsApp = private debrief for
+                you only.
+              </p>
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={savePersona} disabled={saveState === "saving"}>
-              {saveState === "saving" ? "Saving…" : "Save persona"}
+              {saveState === "saving" ? "Saving…" : "Save twin profile"}
             </Button>
             {saveState === "saved" ? (
               <span className="text-sm text-primary">Saved</span>
@@ -346,11 +434,11 @@ export function Dashboard() {
         <section className="animate-soft-rise space-y-5 rounded-3xl border border-border/80 bg-card/75 p-5 shadow-sm backdrop-blur sm:p-6">
           <div className="flex items-center gap-2">
             <Mic className="size-4 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">Demo call</h2>
+            <h2 className="font-heading text-xl font-semibold">Practice as you</h2>
           </div>
           <p className="text-sm text-muted-foreground">
-            Simulate a caller. When you hang up, StandIn writes a summary and
-            queues a WhatsApp brief.
+            Simulate a caller. Replies must feel like you — not a screening bot.
+            Ending the call drafts your private WhatsApp brief.
           </p>
 
           {!activeCall ? (
@@ -367,7 +455,7 @@ export function Dashboard() {
                 disabled={turnBusy || !persona.agentEnabled}
               >
                 <Phone className="size-4" />
-                Start screened call
+                Start practice call
               </Button>
             </div>
           ) : (
@@ -379,7 +467,8 @@ export function Dashboard() {
                 <div>
                   <p className="font-medium">Live with {activeCall.from}</p>
                   <p className="text-xs text-muted-foreground">
-                    Demo · {activeCall.transcript.length} turns
+                    You are {persona.displayName} · {activeCall.transcript.length}{" "}
+                    turns
                   </p>
                 </div>
               </div>
@@ -396,7 +485,7 @@ export function Dashboard() {
                       }`}
                     >
                       <p className="mb-1 text-[10px] uppercase tracking-wide opacity-70">
-                        {m.role === "caller" ? "Caller" : "StandIn"}
+                        {m.role === "caller" ? "Caller" : persona.displayName}
                       </p>
                       {m.text}
                     </div>
@@ -431,29 +520,10 @@ export function Dashboard() {
                 disabled={turnBusy}
               >
                 <PhoneOff className="size-4" />
-                End call & send WhatsApp brief
+                End call → WhatsApp brief to you
               </Button>
             </div>
           )}
-
-          <Separator />
-
-          <div className="space-y-2 text-sm text-muted-foreground">
-            <div className="flex items-start gap-2">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-              <p>
-                Real phones: point a Twilio number voice webhook to{" "}
-                <code className="rounded bg-secondary px-1 py-0.5 text-xs">
-                  /api/voice/incoming
-                </code>{" "}
-                and status callback to{" "}
-                <code className="rounded bg-secondary px-1 py-0.5 text-xs">
-                  /api/voice/status
-                </code>
-                .
-              </p>
-            </div>
-          </div>
         </section>
       </div>
 
@@ -461,10 +531,10 @@ export function Dashboard() {
         <section className="rounded-3xl border border-border/80 bg-card/75 p-5 shadow-sm backdrop-blur sm:p-6">
           <div className="mb-4 flex items-center gap-2">
             <Phone className="size-4 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">Call log</h2>
+            <h2 className="font-heading text-xl font-semibold">Calls you handled</h2>
           </div>
           {calls.length === 0 ? (
-            <EmptyState text="No calls yet. Run a demo call to see summaries appear here." />
+            <EmptyState text="No calls yet. Practice once to see how the private brief looks." />
           ) : (
             <div className="space-y-3">
               {calls.map((call) => (
@@ -495,7 +565,7 @@ export function Dashboard() {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         WhatsApp: {call.whatsappStatus}
-                        {call.summary.actionNeeded ? " · action needed" : ""}
+                        {call.summary.actionNeeded ? " · you may want to jump in" : ""}
                       </p>
                     </div>
                   ) : (
@@ -513,11 +583,11 @@ export function Dashboard() {
           <div className="mb-4 flex items-center gap-2">
             <MessageSquareText className="size-4 text-primary" />
             <h2 className="font-heading text-xl font-semibold">
-              WhatsApp briefs
+              Private WhatsApp briefs
             </h2>
           </div>
           {inbox.length === 0 ? (
-            <EmptyState text="After a call ends, the conversation brief shows up here — and sends for real once Twilio WhatsApp is configured." />
+            <EmptyState text="After each call, only you see this brief — the caller never hears that it exists." />
           ) : (
             <div className="space-y-3">
               {inbox.map((msg) => (
@@ -538,6 +608,17 @@ export function Dashboard() {
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+function Step({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 flex-1 rounded-2xl border border-border/70 bg-background/50 px-3 py-2">
+      <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+        {label}
+      </p>
+      <p className="truncate text-sm font-medium">{value}</p>
     </div>
   );
 }

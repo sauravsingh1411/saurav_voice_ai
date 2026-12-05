@@ -15,9 +15,9 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "StandIn — Voice AI that answers like you",
+  title: "Twin — answers the call as you",
   description:
-    "StandIn picks up your calls in your voice, then sends a WhatsApp summary so you can call back when it matters.",
+    "Your voice twin picks up, talks like you, and only you get the WhatsApp summary afterwards.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

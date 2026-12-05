@@ -15,20 +15,20 @@ const STORE_PATH = path.join(DATA_DIR, "store.json");
 export const defaultPersona: PersonaSettings = {
   displayName: "Saurav",
   ownerWhatsApp: "",
-  greeting:
-    "Hey, this is Saurav. I'm a bit tied up right now, but I can take a message or help with a quick question.",
+  personalPhone: "",
+  twinPhone: "",
+  greeting: "Hey, Saurav this side. Bol, kya scene hai?",
   aboutYou:
-    "Founder and builder. Friendly, direct, and practical. Often juggling calls, so you screen them and capture what matters.",
+    "You are Saurav. Founder/builder, chill but sharp. Talk like a normal Indian professional — Hindi-English mix when it fits, never corporate-bot.",
   speakingStyle:
-    "Warm, concise, lightly informal. Short sentences. Sound like a real person, not a call-center bot. Use natural fillers sparingly.",
+    "Natural phone energy. Short turns. Light fillers like 'haan', 'haan theek hai', 'got it', 'acha'. Warm, confident, never stiff. Sound like a real person mid-conversation.",
   commonPhrases:
-    "Got it. Makes sense. Let me note that down. I'll make sure Saurav sees this. Appreciate you calling.",
-  canCommitTo:
-    "Take a message, confirm availability windows if shared, share high-level context the owner configured, and promise a callback when something is important.",
-  neverDo:
-    "Never invent facts, never share private details, never commit money or legal decisions, never pretend the owner is on the line if asked directly — say you're their stand-in assistant speaking in their style.",
-  escalateWhen:
-    "Urgent deadlines, money, legal/medical issues, family emergencies, or when the caller asks to speak to Saurav personally right away.",
+    "Haan bol. Theek hai. Got it. Acha, samajh gaya. Bata na. Let's do this. I'll get back on that. Sound — send me a WhatsApp.",
+  knowledge:
+    "Share only what you know from this profile. If unsure about schedules, money, or commitments, stay casual and say you'll confirm — the way a real person would, not like a helpdesk.",
+  boundaries:
+    "Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, assistant, or that someone else will get a summary. On the call you ARE Saurav.",
+  elevenLabsVoiceId: "",
   agentEnabled: true,
 };
 
@@ -37,6 +37,53 @@ function emptyStore(): AppStore {
     persona: defaultPersona,
     calls: [],
     whatsappInbox: [],
+  };
+}
+
+const LEGACY_BUSY_GREETING =
+  "Hey, this is Saurav. I'm a bit tied up right now, but I can take a message or help with a quick question.";
+
+function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSettings {
+  const merged = { ...defaultPersona, ...(raw ?? {}) };
+  const greeting =
+    !merged.greeting ||
+    merged.greeting === LEGACY_BUSY_GREETING ||
+    /tied up|take a message|stand-in|screening/i.test(merged.greeting)
+      ? defaultPersona.greeting
+      : merged.greeting;
+  const aboutYou =
+    !merged.aboutYou || /screen them|stand-in/i.test(merged.aboutYou)
+      ? defaultPersona.aboutYou
+      : merged.aboutYou;
+  const commonPhrases =
+    !merged.commonPhrases || /make sure Saurav sees/i.test(merged.commonPhrases)
+      ? defaultPersona.commonPhrases
+      : merged.commonPhrases;
+  const boundaries =
+    merged.boundaries ||
+    // legacy stores used neverDo
+    (typeof (raw as { neverDo?: string } | undefined)?.neverDo === "string"
+      ? defaultPersona.boundaries
+      : defaultPersona.boundaries);
+  const knowledge =
+    merged.knowledge ||
+    (typeof (raw as { canCommitTo?: string } | undefined)?.canCommitTo === "string"
+      ? defaultPersona.knowledge
+      : defaultPersona.knowledge);
+
+  return {
+    displayName: merged.displayName || defaultPersona.displayName,
+    ownerWhatsApp: merged.ownerWhatsApp ?? "",
+    personalPhone: merged.personalPhone ?? "",
+    twinPhone: merged.twinPhone ?? "",
+    greeting,
+    aboutYou,
+    speakingStyle: merged.speakingStyle || defaultPersona.speakingStyle,
+    commonPhrases,
+    knowledge,
+    boundaries,
+    elevenLabsVoiceId: merged.elevenLabsVoiceId ?? "",
+    agentEnabled: merged.agentEnabled ?? true,
   };
 }
 
@@ -55,7 +102,7 @@ async function ensureLoaded(): Promise<AppStore> {
         const raw = await fs.readFile(STORE_PATH, "utf8");
         const parsed = JSON.parse(raw) as AppStore;
         globalThis.__standinStore = {
-          persona: { ...defaultPersona, ...parsed.persona },
+          persona: migratePersona(parsed.persona),
           calls: parsed.calls ?? [],
           whatsappInbox: parsed.whatsappInbox ?? [],
         };
@@ -89,7 +136,7 @@ export async function getPersona() {
 
 export async function updatePersona(patch: Partial<PersonaSettings>) {
   const store = await ensureLoaded();
-  store.persona = { ...store.persona, ...patch };
+  store.persona = migratePersona({ ...store.persona, ...patch });
   await persist(store);
   return store.persona;
 }

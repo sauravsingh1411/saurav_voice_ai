@@ -9,6 +9,13 @@ export function hasTwilio() {
   );
 }
 
+export function hasElevenLabs() {
+  return Boolean(
+    process.env.ELEVENLABS_API_KEY?.trim() ||
+      process.env.ELEVEN_API_KEY?.trim(),
+  );
+}
+
 export function publicBaseUrl(requestUrl?: string) {
   const fromEnv = process.env.APP_BASE_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/$/, "");
@@ -22,6 +29,7 @@ export function publicBaseUrl(requestUrl?: string) {
 export function integrationStatus() {
   return {
     openai: hasOpenAI(),
+    elevenLabs: hasElevenLabs(),
     twilioVoice: hasTwilio() && Boolean(process.env.TWILIO_PHONE_NUMBER?.trim()),
     twilioWhatsApp: hasTwilio() && Boolean(process.env.TWILIO_WHATSAPP_FROM?.trim()),
   };

@@ -37,13 +37,15 @@ export interface CallRecord {
 export interface PersonaSettings {
   displayName: string;
   ownerWhatsApp: string;
+  personalPhone: string;
+  twinPhone: string;
   greeting: string;
   aboutYou: string;
   speakingStyle: string;
   commonPhrases: string;
-  canCommitTo: string;
-  neverDo: string;
-  escalateWhen: string;
+  knowledge: string;
+  boundaries: string;
+  elevenLabsVoiceId: string;
   agentEnabled: boolean;
 }
 

@@ -6,13 +6,15 @@ import { getPersona, updatePersona } from "@/lib/store";
 const patchSchema = z.object({
   displayName: z.string().min(1).max(80).optional(),
   ownerWhatsApp: z.string().max(40).optional(),
+  personalPhone: z.string().max(40).optional(),
+  twinPhone: z.string().max(40).optional(),
   greeting: z.string().max(500).optional(),
   aboutYou: z.string().max(2000).optional(),
   speakingStyle: z.string().max(1000).optional(),
   commonPhrases: z.string().max(1000).optional(),
-  canCommitTo: z.string().max(1000).optional(),
-  neverDo: z.string().max(1000).optional(),
-  escalateWhen: z.string().max(1000).optional(),
+  knowledge: z.string().max(3000).optional(),
+  boundaries: z.string().max(2000).optional(),
+  elevenLabsVoiceId: z.string().max(120).optional(),
   agentEnabled: z.boolean().optional(),
 });
 

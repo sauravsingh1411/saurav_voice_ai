@@ -23,8 +23,8 @@ export async function POST(request: Request) {
 
   if (!persona.agentEnabled) {
     twiml.say(
-      { voice: "Polly.Joanna" },
-      `${persona.displayName} is unavailable right now. Please try again later.`,
+      { voice: "Polly.Matthew" },
+      `Hey, you've reached ${persona.displayName}. Can't talk right now — ping me on WhatsApp.`,
     );
     twiml.hangup();
     return new NextResponse(twiml.toString(), {

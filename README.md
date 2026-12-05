@@ -1,14 +1,43 @@
-# StandIn (`saurav_voice_ai`)
+# Twin (`saurav_voice_ai`)
 
-Voice AI stand-in that answers inbound calls in your style, then sends you a WhatsApp conversation brief so you can call back only when it matters.
+Phase 1 goal: **replace yourself on the phone**.
 
-## What it does
+Someone dials your number → your twin answers **as you** (ChatGPT brain + your cloned voice) → after the call, **only you** get a WhatsApp brief so you can jump in if needed.
 
-1. **Screens the call** — greets the caller like you and talks using your persona.
-2. **Captures the conversation** — keeps a transcript of what was said.
-3. **Sends a WhatsApp brief** — after hang-up: headline, urgency, key points, suggested next step.
+This is not a “I’m busy, I’ll take a message” bot. On the call, the twin *is* you.
 
-Without API keys it still works: use the **Demo call** panel. Replies use a local stand-in brain, and WhatsApp briefs appear in the in-app inbox (`mocked`).
+## Why Twilio (or any phone pipe) is still required
+
+Your personal SIM cannot run an AI model inside the cellular call path. The network only connects two endpoints.
+
+So Phase 1 works like this:
+
+1. Caller dials **your personal number**
+2. Your phone **call-forwards** to a Twin VoIP number (Twilio / Telnyx / Vapi)
+3. Twin talks as you in realtime
+4. WhatsApp brief goes to **you only**
+
+Twilio is the pipe — not the personality. Alternatives: Telnyx, Plivo, or a hosted voice agent (Vapi/Retell) that includes telephony.
+
+## Phase 1 stack
+
+| Layer | What | Why |
+| --- | --- | --- |
+| Brain | ChatGPT / OpenAI | Natural conversation like you |
+| Voice | ElevenLabs clone of your voice | Sounds like you, not a robot |
+| Phone | Call forward → Twin line | Activates when *your* number is dialed |
+| Debrief | WhatsApp (Twilio WhatsApp / Cloud API) | Private summary after hang-up |
+
+## Quality bar (human-indistinguishable)
+
+To hit “nobody can tell”:
+
+1. Clone your voice (1–3 min clean samples in ElevenLabs)
+2. Use ChatGPT with a rich “Be Saurav” profile (style, phrases, knowledge)
+3. Move from turn-based TTS to **realtime voice** (OpenAI Realtime or Vapi) — low latency, interruptions, natural overlap
+4. Forward your real number to the Twin line
+
+Current app: persona + ChatGPT replies + WhatsApp briefs + Twilio webhooks. Realtime cloned audio on the live phone path is the next engineering slice once keys are connected.
 
 ## Quick start
 
@@ -17,39 +46,28 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
+Open http://127.0.0.1:3847
 
-1. Edit **Your voice profile** (name, style, WhatsApp number) → Save.
-2. Start a **Demo call**, chat as the caller, then **End call & send WhatsApp brief**.
-3. Check **Call log** and **WhatsApp briefs**.
+1. Fill **Be you** (greeting, style, knowledge) — no busy/receptionist copy
+2. Paste ElevenLabs **Voice ID** when you have a clone
+3. Practice a call → end → check private WhatsApp brief
 
-## Live phone + WhatsApp (Twilio)
+## Secrets
 
-1. Copy `.env.example` → `.env.local` and fill:
-   - `OPENAI_API_KEY` — natural replies + richer summaries
-   - `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`
-   - `TWILIO_PHONE_NUMBER` — your Twilio voice number
-   - `TWILIO_WHATSAPP_FROM` — Twilio WhatsApp sender (sandbox or approved)
-   - `OWNER_WHATSAPP_TO` — fallback destination (also set in the UI)
-   - `APP_BASE_URL` — public HTTPS URL for webhooks
-2. In Twilio, set the number’s **Voice webhook** to  
-   `POST {APP_BASE_URL}/api/voice/incoming`
-3. Set **Status callback** to  
-   `POST {APP_BASE_URL}/api/voice/status`
+See `.env.example`:
 
-## API surface
+- `OPENAI_API_KEY` — ChatGPT brain
+- `ELEVENLABS_API_KEY` — voice clone playback
+- `TWILIO_*` — Twin phone line + WhatsApp delivery
+- `OWNER_WHATSAPP_TO` / UI field — where briefs go
+- `APP_BASE_URL` — public webhook URL
 
-| Route | Purpose |
-| --- | --- |
-| `GET/PUT /api/settings` | Persona + integration status |
-| `GET /api/calls` | Call history |
-| `POST /api/demo/start\|turn\|end` | Browser demo call flow |
-| `POST /api/voice/incoming` | Twilio answer |
-| `POST /api/voice/gather` | Twilio speech turn |
-| `POST /api/voice/status` | Call ended → summary + WhatsApp |
-| `GET /api/whatsapp/inbox` | Delivered / mocked briefs |
+Without keys, demo mode still works (text practice + mocked WhatsApp).
 
-## Notes
+## Call forwarding (your number → Twin)
 
-- Persona and call history persist under `data/store.json` when the filesystem is writable.
-- For production voice quality, add a cloned voice (e.g. ElevenLabs) later; this slice uses Twilio TTS + your written persona.
+On iPhone: Settings → Phone → Call Forwarding → Twin line  
+On Android: Phone app → Settings → Calling accounts / Supplementary services → Call forwarding  
+Carrier codes also work (e.g. conditional forward when unanswered).
+
+Point Twilio Voice webhook to `POST {APP_BASE_URL}/api/voice/incoming` and status to `/api/voice/status`.
