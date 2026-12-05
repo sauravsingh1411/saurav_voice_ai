@@ -29,6 +29,7 @@ export const defaultPersona: PersonaSettings = {
   boundaries:
     "Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, assistant, or that someone else will get a summary. On the call you ARE Saurav.",
   elevenLabsVoiceId: "",
+  openaiTtsVoice: "coral",
   agentEnabled: true,
 };
 
@@ -83,6 +84,7 @@ function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSetti
     knowledge,
     boundaries,
     elevenLabsVoiceId: merged.elevenLabsVoiceId ?? "",
+    openaiTtsVoice: merged.openaiTtsVoice || defaultPersona.openaiTtsVoice,
     agentEnabled: merged.agentEnabled ?? true,
   };
 }

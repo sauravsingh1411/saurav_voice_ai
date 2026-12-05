@@ -24,9 +24,17 @@ Twilio is the pipe — not the personality. Alternatives: Telnyx, Plivo, or a ho
 | Layer | What | Why |
 | --- | --- | --- |
 | Brain | ChatGPT / OpenAI | Natural conversation like you |
-| Voice | ElevenLabs clone of your voice | Sounds like you, not a robot |
+| Voice | OpenAI TTS now (clone later) | Natural speech without paid clone yet |
 | Phone | Call forward → Twin line | Activates when *your* number is dialed |
 | Debrief | WhatsApp (Twilio WhatsApp / Cloud API) | Private summary after hang-up |
+
+## Security
+
+- Dashboard / settings / call log / WhatsApp inbox / practice calls require a signed-in Cursor viewer (private/team publish).
+- Twilio voice webhooks require a valid `X-Twilio-Signature`.
+- Practice calls are rate-limited per user.
+- Generated call audio is served only with a short-lived signed URL.
+- Publish as **private** so only you (and invited people) can open the app.
 
 ## Quality bar (human-indistinguishable)
 

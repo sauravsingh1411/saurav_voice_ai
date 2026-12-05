@@ -1,6 +1,6 @@
-import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { integrationStatus } from "@/lib/config";
+import { privateJson, requireAppUser } from "@/lib/security";
 import { getPersona, updatePersona } from "@/lib/store";
 
 const patchSchema = z.object({
@@ -15,29 +15,35 @@ const patchSchema = z.object({
   knowledge: z.string().max(3000).optional(),
   boundaries: z.string().max(2000).optional(),
   elevenLabsVoiceId: z.string().max(120).optional(),
+  openaiTtsVoice: z.string().max(40).optional(),
   agentEnabled: z.boolean().optional(),
 });
 
-export async function GET() {
-  await connection();
+export async function GET(request: Request) {
+  const user = await requireAppUser(request);
+  if (user instanceof Response) return user;
+
   const persona = await getPersona();
-  return NextResponse.json({
+  return privateJson({
     persona,
     integrations: integrationStatus(),
   });
 }
 
 export async function PUT(request: Request) {
-  const body = await request.json();
+  const user = await requireAppUser(request);
+  if (user instanceof Response) return user;
+
+  const body = await request.json().catch(() => null);
   const parsed = patchSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
+    return privateJson(
       { error: "Invalid settings", details: parsed.error.flatten() },
       { status: 400 },
     );
   }
   const persona = await updatePersona(parsed.data);
-  return NextResponse.json({
+  return privateJson({
     persona,
     integrations: integrationStatus(),
   });

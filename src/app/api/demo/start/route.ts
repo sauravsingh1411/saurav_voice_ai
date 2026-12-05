@@ -1,21 +1,44 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  checkRateLimit,
+  privateJson,
+  requireAppUser,
+} from "@/lib/security";
 import { createCall, getPersona } from "@/lib/store";
+import { synthesizeSpeech } from "@/lib/tts";
 
 const schema = z.object({
   from: z.string().min(3).max(40).default("+91 98XXX XXX01"),
 });
 
 export async function POST(request: Request) {
+  const user = await requireAppUser(request);
+  if (user instanceof Response) return user;
+
+  const limit = checkRateLimit({
+    key: `demo-start:${user.sub}`,
+    limit: 20,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!limit.ok) {
+    return privateJson(
+      { error: "Too many practice calls. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSec) },
+      },
+    );
+  }
+
   const json = await request.json().catch(() => ({}));
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return privateJson({ error: "Invalid request" }, { status: 400 });
   }
 
   const persona = await getPersona();
   if (!persona.agentEnabled) {
-    return NextResponse.json(
+    return privateJson(
       { error: "Agent is disabled in settings." },
       { status: 403 },
     );
@@ -24,9 +47,24 @@ export async function POST(request: Request) {
   const call = await createCall({
     source: "demo",
     from: parsed.data.from,
-    to: "demo-standin",
+    to: "demo-twin",
     openingLine: persona.greeting,
   });
 
-  return NextResponse.json({ call });
+  const speech = await synthesizeSpeech({
+    text: persona.greeting,
+    voice: persona.openaiTtsVoice,
+  });
+
+  return privateJson({
+    call,
+    audio:
+      speech.mode === "openai" && speech.audioBase64
+        ? {
+            mimeType: speech.mimeType,
+            base64: speech.audioBase64,
+            voice: persona.openaiTtsVoice || "coral",
+          }
+        : null,
+  });
 }

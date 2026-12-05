@@ -46,6 +46,7 @@ export interface PersonaSettings {
   knowledge: string;
   boundaries: string;
   elevenLabsVoiceId: string;
+  openaiTtsVoice: string;
   agentEnabled: boolean;
 }
 

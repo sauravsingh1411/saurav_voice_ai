@@ -28,10 +28,31 @@ import type {
 
 type Integrations = {
   openai: boolean;
+  openaiTts: boolean;
   elevenLabs: boolean;
   twilioVoice: boolean;
   twilioWhatsApp: boolean;
 };
+
+type SpeechPayload = {
+  mimeType: string;
+  base64: string;
+  voice?: string;
+} | null;
+
+const TTS_VOICES = [
+  "coral",
+  "verse",
+  "alloy",
+  "ash",
+  "ballad",
+  "echo",
+  "fable",
+  "nova",
+  "onyx",
+  "sage",
+  "shimmer",
+] as const;
 
 const emptyPersona: PersonaSettings = {
   displayName: "Saurav",
@@ -45,13 +66,24 @@ const emptyPersona: PersonaSettings = {
   knowledge: "",
   boundaries: "",
   elevenLabsVoiceId: "",
+  openaiTtsVoice: "coral",
   agentEnabled: true,
 };
+
+function playSpeech(audio: SpeechPayload) {
+  if (!audio?.base64) return;
+  const src = `data:${audio.mimeType};base64,${audio.base64}`;
+  const el = new Audio(src);
+  void el.play().catch(() => {
+    // Autoplay may be blocked until the user clicks; ignore.
+  });
+}
 
 export function Dashboard() {
   const [persona, setPersona] = useState<PersonaSettings>(emptyPersona);
   const [integrations, setIntegrations] = useState<Integrations>({
     openai: false,
+    openaiTts: false,
     elevenLabs: false,
     twilioVoice: false,
     twilioWhatsApp: false,
@@ -132,6 +164,7 @@ export function Dashboard() {
       if (!res.ok) throw new Error(data.error || "Could not start demo call");
       setActiveCall(data.call);
       setDraft("");
+      playSpeech(data.audio as SpeechPayload);
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Demo start failed");
@@ -154,6 +187,7 @@ export function Dashboard() {
       if (!res.ok) throw new Error(data.error || "Turn failed");
       setActiveCall(data.call);
       setDraft("");
+      playSpeech(data.audio as SpeechPayload);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Turn failed");
     } finally {
@@ -226,11 +260,12 @@ export function Dashboard() {
           <Badge variant={integrations.openai ? "default" : "secondary"}>
             {integrations.openai ? "ChatGPT brain on" : "ChatGPT key needed"}
           </Badge>
-          <Badge variant={integrations.elevenLabs ? "default" : "secondary"}>
-            {integrations.elevenLabs
-              ? "Voice clone ready"
-              : "Voice clone (ElevenLabs) pending"}
+          <Badge variant={integrations.openaiTts ? "default" : "secondary"}>
+            {integrations.openaiTts
+              ? "OpenAI voice on"
+              : "OpenAI voice needs key"}
           </Badge>
+          <Badge variant="secondary">Voice clone later (optional)</Badge>
           <Badge variant={integrations.twilioVoice ? "default" : "secondary"}>
             {integrations.twilioVoice
               ? "Phone line connected"
@@ -392,31 +427,37 @@ export function Dashboard() {
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Mic className="size-4 text-primary" />
-              <h3 className="font-heading text-lg font-semibold">Voice clone</h3>
+              <h3 className="font-heading text-lg font-semibold">
+                Voice (OpenAI TTS for now)
+              </h3>
             </div>
             <p className="text-sm text-muted-foreground">
-              Record 1–3 minutes of clean speech in ElevenLabs (or upload
-              samples), then paste the Voice ID here. That audio is what callers
-              hear — ChatGPT only decides the words.
+              Using OpenAI speech — natural, included with your key. Not your
+              exact clone yet; we can add cloning later if the project works.
             </p>
-            <Field label="ElevenLabs Voice ID">
-              <Input
-                placeholder="e.g. 21m00Tcm4TlvDq8ikWAM"
-                value={persona.elevenLabsVoiceId}
+            <Field label="OpenAI TTS voice">
+              <select
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                value={persona.openaiTtsVoice || "coral"}
                 onChange={(e) =>
                   setPersona((p) => ({
                     ...p,
-                    elevenLabsVoiceId: e.target.value,
+                    openaiTtsVoice: e.target.value,
                   }))
                 }
-              />
+              >
+                {TTS_VOICES.map((voice) => (
+                  <option key={voice} value={voice}>
+                    {voice}
+                  </option>
+                ))}
+              </select>
             </Field>
             <div className="flex items-start gap-2 rounded-2xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
               <Brain className="mt-0.5 size-3.5 shrink-0" />
               <p>
-                Brain = ChatGPT / OpenAI. Voice = ElevenLabs clone. Phone pipe =
-                forward your SIM → Twin line. WhatsApp = private debrief for
-                you only.
+                Brain = ChatGPT. Voice = OpenAI TTS (clone later). Phone =
+                call-forward when ready. WhatsApp brief = private, for you only.
               </p>
             </div>
           </div>

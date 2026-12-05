@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+    resolveAlias: {
+      // Cursor identity helpers import .js paths that resolve to sibling .ts sources.
+      "./identity.dev.js": "./cursor/identity.dev.ts",
+      "./identity.js": "./cursor/identity.ts",
+    },
   },
 };
 

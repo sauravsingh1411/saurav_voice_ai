@@ -29,6 +29,7 @@ export function publicBaseUrl(requestUrl?: string) {
 export function integrationStatus() {
   return {
     openai: hasOpenAI(),
+    openaiTts: hasOpenAI(),
     elevenLabs: hasElevenLabs(),
     twilioVoice: hasTwilio() && Boolean(process.env.TWILIO_PHONE_NUMBER?.trim()),
     twilioWhatsApp: hasTwilio() && Boolean(process.env.TWILIO_WHATSAPP_FROM?.trim()),
