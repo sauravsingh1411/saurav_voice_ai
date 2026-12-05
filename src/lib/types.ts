@@ -1,0 +1,63 @@
+export type CallStatus = "ringing" | "in_progress" | "completed" | "failed";
+
+export type MessageRole = "caller" | "agent" | "system";
+
+export interface TranscriptMessage {
+  id: string;
+  role: MessageRole;
+  text: string;
+  at: string;
+}
+
+export interface CallSummary {
+  headline: string;
+  overview: string;
+  keyPoints: string[];
+  actionNeeded: boolean;
+  suggestedReply: string;
+  urgency: "low" | "medium" | "high";
+}
+
+export interface CallRecord {
+  id: string;
+  source: "phone" | "demo";
+  status: CallStatus;
+  from: string;
+  to: string;
+  externalId?: string;
+  startedAt: string;
+  endedAt?: string;
+  transcript: TranscriptMessage[];
+  summary?: CallSummary;
+  whatsappStatus: "pending" | "sent" | "mocked" | "failed" | "skipped";
+  whatsappPreview?: string;
+  whatsappError?: string;
+}
+
+export interface PersonaSettings {
+  displayName: string;
+  ownerWhatsApp: string;
+  greeting: string;
+  aboutYou: string;
+  speakingStyle: string;
+  commonPhrases: string;
+  canCommitTo: string;
+  neverDo: string;
+  escalateWhen: string;
+  agentEnabled: boolean;
+}
+
+export interface WhatsAppMessage {
+  id: string;
+  callId: string;
+  to: string;
+  body: string;
+  status: "mocked" | "sent" | "failed";
+  createdAt: string;
+}
+
+export interface AppStore {
+  persona: PersonaSettings;
+  calls: CallRecord[];
+  whatsappInbox: WhatsAppMessage[];
+}
