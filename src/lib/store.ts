@@ -17,17 +17,18 @@ export const defaultPersona: PersonaSettings = {
   ownerWhatsApp: "",
   personalPhone: "",
   twinPhone: "",
-  greeting: "Hey, Saurav this side. Bol, kya scene hai?",
+  greeting:
+    "Hey — I'm Saurav's AI assistant. I can help and I'll make sure he gets everything. Bol, kaise help karun?",
   aboutYou:
-    "You are Saurav. Founder/builder, chill but sharp. Talk like a normal Indian professional — Hindi-English mix when it fits, never corporate-bot.",
+    "Saurav is a founder/builder — chill but sharp. Hindi-English mix is fine. The assistant mirrors that tone while clearly being AI.",
   speakingStyle:
-    "Natural phone energy. Short turns. Light fillers like 'haan', 'haan theek hai', 'got it', 'acha'. Warm, confident, never stiff. Sound like a real person mid-conversation.",
+    "Natural phone energy. Short turns. Light fillers like 'haan', 'got it', 'acha'. Warm and clear — still disclose you are an AI assistant.",
   commonPhrases:
-    "Haan bol. Theek hai. Got it. Acha, samajh gaya. Bata na. Let's do this. I'll get back on that. Sound — send me a WhatsApp.",
+    "Haan bol. Theek hai. Got it. Acha, samajh gaya. I'll note that for Saurav. Send a WhatsApp if easier.",
   knowledge:
-    "Share only what you know from this profile. If unsure about schedules, money, or commitments, stay casual and say you'll confirm — the way a real person would, not like a helpdesk.",
+    "Share only what you know from this profile. If unsure about schedules, money, or commitments, say you'll note it for Saurav to confirm.",
   boundaries:
-    "Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, assistant, or that someone else will get a summary. On the call you ARE Saurav.",
+    "Never invent bank details, OTPs, passwords, or legal promises. Always be clear you are an AI assistant for Saurav — never pretend to be him.",
   elevenLabsVoiceId: "",
   openaiTtsVoice: "coral",
   agentEnabled: true,
@@ -49,23 +50,31 @@ function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSetti
   const greeting =
     !merged.greeting ||
     merged.greeting === LEGACY_BUSY_GREETING ||
-    /tied up|take a message|stand-in|screening/i.test(merged.greeting)
+    /tied up|take a message|stand-in|screening|this side\. Bol, kya scene/i.test(
+      merged.greeting,
+    ) ||
+    (/saurav this side|main hi hoon/i.test(merged.greeting) &&
+      !/ai assistant|artificial/i.test(merged.greeting))
       ? defaultPersona.greeting
       : merged.greeting;
   const aboutYou =
-    !merged.aboutYou || /screen them|stand-in/i.test(merged.aboutYou)
+    !merged.aboutYou ||
+    /screen them|stand-in|You are Saurav\.|On the call you ARE/i.test(
+      merged.aboutYou,
+    )
       ? defaultPersona.aboutYou
       : merged.aboutYou;
+  const boundariesFixed =
+    !merged.boundaries ||
+    /Never say you are an AI|you ARE Saurav|never pretend the owner/i.test(
+      merged.boundaries,
+    )
+      ? defaultPersona.boundaries
+      : merged.boundaries;
   const commonPhrases =
     !merged.commonPhrases || /make sure Saurav sees/i.test(merged.commonPhrases)
       ? defaultPersona.commonPhrases
       : merged.commonPhrases;
-  const boundaries =
-    merged.boundaries ||
-    // legacy stores used neverDo
-    (typeof (raw as { neverDo?: string } | undefined)?.neverDo === "string"
-      ? defaultPersona.boundaries
-      : defaultPersona.boundaries);
   const knowledge =
     merged.knowledge ||
     (typeof (raw as { canCommitTo?: string } | undefined)?.canCommitTo === "string"
@@ -82,7 +91,7 @@ function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSetti
     speakingStyle: merged.speakingStyle || defaultPersona.speakingStyle,
     commonPhrases,
     knowledge,
-    boundaries,
+    boundaries: boundariesFixed,
     elevenLabsVoiceId: merged.elevenLabsVoiceId ?? "",
     openaiTtsVoice: merged.openaiTtsVoice || defaultPersona.openaiTtsVoice,
     agentEnabled: merged.agentEnabled ?? true,

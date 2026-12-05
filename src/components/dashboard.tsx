@@ -234,9 +234,8 @@ export function Dashboard() {
               Twin
             </p>
             <p className="mt-2 max-w-2xl text-base text-muted-foreground sm:text-lg">
-              Phase 1: replace yourself on the call. Your twin answers as you —
-              same vibe, your cloned voice — and only you get the WhatsApp
-              brief afterwards.
+              Your AI assistant answers in your style, clearly says it is AI,
+              and only you get the WhatsApp brief afterwards.
             </p>
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-border/80 bg-card/80 px-4 py-3 shadow-sm backdrop-blur">
@@ -245,7 +244,7 @@ export function Dashboard() {
                 Twin
               </p>
               <p className="font-medium">
-                {persona.agentEnabled ? "Answering as you" : "Paused"}
+                {persona.agentEnabled ? "AI assistant on" : "Paused"}
               </p>
             </div>
             <Switch
@@ -320,11 +319,11 @@ export function Dashboard() {
         <section className="animate-soft-rise-delay space-y-5 rounded-3xl border border-border/80 bg-card/75 p-5 shadow-sm backdrop-blur sm:p-6">
           <div className="flex items-center gap-2">
             <AudioLines className="size-4 text-primary" />
-            <h2 className="font-heading text-xl font-semibold">Be you</h2>
+            <h2 className="font-heading text-xl font-semibold">Your style</h2>
           </div>
           <p className="text-sm text-muted-foreground">
-            No “I&apos;m busy / taking a message” energy. On the call, the twin{" "}
-            <em>is</em> you.
+            Teach the assistant your tone and knowledge. It must tell callers it
+            is an AI working for you — not pretend to be you.
           </p>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -478,8 +477,8 @@ export function Dashboard() {
             <h2 className="font-heading text-xl font-semibold">Practice as you</h2>
           </div>
           <p className="text-sm text-muted-foreground">
-            Simulate a caller. Replies must feel like you — not a screening bot.
-            Ending the call drafts your private WhatsApp brief.
+            Simulate a caller. The assistant should sound natural in your style
+            and disclose it is AI. Ending the call drafts your private brief.
           </p>
 
           {!activeCall ? (
