@@ -44,5 +44,3 @@ data/
 next-env.d.ts
 
 # StandIn local data
-data/
-.env*.local
