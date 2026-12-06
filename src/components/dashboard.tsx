@@ -124,16 +124,31 @@ export function Dashboard() {
   const [callerNumber, setCallerNumber] = useState("+91 98765 43210");
   const [draft, setDraft] = useState("");
   const [turnBusy, setTurnBusy] = useState(false);
+  const [exotel, setExotel] = useState<{
+    configured: boolean;
+    flow: Record<string, string>;
+    note: string;
+  } | null>(null);
 
   async function refreshAll() {
-    const [settings, callsJson] = await Promise.all([
-      apiFetch<{ persona: PersonaSettings; stats: CallStats }>("/api/settings"),
+    const [settings, callsJson, setup] = await Promise.all([
+      apiFetch<{
+        persona: PersonaSettings;
+        stats: CallStats;
+        integrations?: { exotel?: boolean };
+      }>("/api/settings"),
       apiFetch<{ calls: CallRecord[] }>("/api/calls"),
+      apiFetch<{
+        configured: boolean;
+        flow: Record<string, string>;
+        note: string;
+      }>("/api/exotel/setup").catch(() => null),
     ]);
     setPersona(settings.persona);
     setDraftPersona(settings.persona);
     setStats(settings.stats);
     setCalls(callsJson.calls);
+    if (setup) setExotel(setup);
     if (!settings.persona.profileSaved) {
       setEditingProfile(true);
     }
@@ -332,6 +347,41 @@ export function Dashboard() {
           <p className="text-xs text-muted-foreground">
             Counts real phone calls only. Test calls never change these numbers.
           </p>
+
+          {exotel ? (
+            <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
+              <h2 className="font-heading text-lg font-semibold">
+                Exotel setup
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {exotel.configured
+                  ? "Exotel credentials are connected. Paste these URLs into App Bazaar."
+                  : "Add Exotel secrets first, then paste URLs into App Bazaar."}
+              </p>
+              <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+                <li>
+                  Passthru (start):{" "}
+                  <code className="break-all text-xs">
+                    {exotel.flow.step1_passthru_incoming}
+                  </code>
+                </li>
+                <li>
+                  Play greeting URL:{" "}
+                  <code className="break-all text-xs">
+                    {exotel.flow.step2_play_greeting}
+                  </code>
+                </li>
+                <li>Record / Voicemail applet (caller leaves message)</li>
+                <li>
+                  Passthru (end):{" "}
+                  <code className="break-all text-xs">
+                    {exotel.flow.step4_passthru_complete}
+                  </code>
+                </li>
+              </ol>
+              <p className="mt-3 text-xs text-muted-foreground">{exotel.note}</p>
+            </section>
+          ) : null}
 
           <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
             <h2 className="font-heading text-lg font-semibold">Test call</h2>

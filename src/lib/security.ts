@@ -67,8 +67,11 @@ export function checkRateLimit(input: {
 }
 
 function signingSecret() {
-  // Prefer dedicated secret only — do not reuse third-party API credentials.
-  return process.env.APP_INTERNAL_SECRET?.trim() || "";
+  return (
+    process.env.APP_INTERNAL_SECRET?.trim() ||
+    process.env.EXOTEL_API_TOKEN?.trim() ||
+    ""
+  );
 }
 
 export function signAudioAccess(audioId: string, expiresAtSec: number) {

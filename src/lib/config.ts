@@ -16,6 +16,14 @@ export function hasElevenLabs() {
   );
 }
 
+export function hasExotel() {
+  return Boolean(
+    process.env.EXOTEL_ACCOUNT_SID?.trim() &&
+      process.env.EXOTEL_API_KEY?.trim() &&
+      process.env.EXOTEL_API_TOKEN?.trim(),
+  );
+}
+
 export function publicBaseUrl(requestUrl?: string) {
   const fromEnv = process.env.APP_BASE_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/$/, "");
@@ -31,6 +39,7 @@ export function integrationStatus() {
     openai: hasOpenAI(),
     openaiTts: hasOpenAI(),
     elevenLabs: hasElevenLabs(),
+    exotel: hasExotel(),
     twilioVoice: hasTwilio() && Boolean(process.env.TWILIO_PHONE_NUMBER?.trim()),
     twilioWhatsApp: hasTwilio() && Boolean(process.env.TWILIO_WHATSAPP_FROM?.trim()),
   };
