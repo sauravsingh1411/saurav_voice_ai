@@ -126,7 +126,6 @@ export function Dashboard() {
   const [turnBusy, setTurnBusy] = useState(false);
   const [phoneSetup, setPhoneSetup] = useState<{
     configured: boolean;
-    twilioNumber?: string;
     flow: Record<string, string>;
     note: string;
   } | null>(null);
@@ -141,7 +140,6 @@ export function Dashboard() {
       apiFetch<{ calls: CallRecord[] }>("/api/calls"),
       apiFetch<{
         configured: boolean;
-        twilioNumber?: string;
         flow: Record<string, string>;
         note: string;
       }>("/api/exotel/setup").catch(() => null),
@@ -353,24 +351,40 @@ export function Dashboard() {
           {phoneSetup ? (
             <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
               <h2 className="font-heading text-lg font-semibold">
-                Live phone
+                Live phone (Exotel only)
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Agent picks up, talks, hangs up when done. No recording step.
+                Free trial number. Agent picks up, talks in turns, hangs up when
+                done. No Twilio number. No paid line.
               </p>
               <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
                 <li>
-                  Twilio Voice webhook (POST):{" "}
+                  Passthru start:{" "}
                   <code className="break-all text-xs">
-                    {phoneSetup.flow.voiceWebhook}
+                    {phoneSetup.flow.step1_passthru_start}
                   </code>
                 </li>
                 <li>
-                  {phoneSetup.twilioNumber
-                    ? `Exotel Connect → dial ${phoneSetup.twilioNumber}`
-                    : phoneSetup.flow.step2}
+                  Play (agent starts):{" "}
+                  <code className="break-all text-xs">
+                    {phoneSetup.flow.step2_play_agent}
+                  </code>
                 </li>
-                <li>{phoneSetup.flow.step3}</li>
+                <li>{phoneSetup.flow.step3_listen}</li>
+                <li>
+                  Passthru turn:{" "}
+                  <code className="break-all text-xs">
+                    {phoneSetup.flow.step4_passthru_turn}
+                  </code>
+                </li>
+                <li>
+                  Play reply:{" "}
+                  <code className="break-all text-xs">
+                    {phoneSetup.flow.step5_play_reply}
+                  </code>
+                </li>
+                <li>{phoneSetup.flow.step6_loop}</li>
+                <li>{phoneSetup.flow.step7_end}</li>
               </ol>
               <p className="mt-3 text-xs text-muted-foreground">
                 {phoneSetup.note}

@@ -1,10 +1,12 @@
 import { generateAgentReply } from "@/lib/agent";
+import { conversationShouldEnd } from "@/lib/conversation";
 import {
   assertExotelWebhook,
   exotelParams,
   fetchExotelRecording,
   hasExotel,
 } from "@/lib/exotel";
+import { finishCall } from "@/lib/finish-call";
 import { checkRateLimit } from "@/lib/security";
 import {
   appendTranscript,
@@ -89,6 +91,12 @@ async function handle(request: Request) {
   }
 
   await appendTranscript(call.id, "caller", callerText);
+
+  if (conversationShouldEnd(callerText)) {
+    await finishCall(call.id).catch(() => undefined);
+    return new Response("hangup", { status: 302 });
+  }
+
   const refreshed = await getCall(call.id);
   const persona = await getPersona();
   const reply = await generateAgentReply({
@@ -107,10 +115,9 @@ async function handle(request: Request) {
   });
 
   const nextTurns = callerTurns + 1;
-  if (nextTurns >= MAX_CALLER_TURNS) {
-    // Still play the last reply, then Exotel should go to complete after Play
-    // Use 200 so Play still runs; complete Passthru after final Play if wired,
-    // or 302 if user wired 302 → complete without final play.
+  if (conversationShouldEnd(reply.text) || nextTurns >= MAX_CALLER_TURNS) {
+    // Play final line via reply applet, then 302 path should hang up after Play if wired;
+    // mark done so next turn ends. Prefer ending after this reply is played:
     return new Response("last", { status: 200 });
   }
 
