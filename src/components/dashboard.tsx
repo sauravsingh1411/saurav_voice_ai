@@ -124,8 +124,9 @@ export function Dashboard() {
   const [callerNumber, setCallerNumber] = useState("+91 98765 43210");
   const [draft, setDraft] = useState("");
   const [turnBusy, setTurnBusy] = useState(false);
-  const [exotel, setExotel] = useState<{
+  const [phoneSetup, setPhoneSetup] = useState<{
     configured: boolean;
+    twilioNumber?: string;
     flow: Record<string, string>;
     note: string;
   } | null>(null);
@@ -140,6 +141,7 @@ export function Dashboard() {
       apiFetch<{ calls: CallRecord[] }>("/api/calls"),
       apiFetch<{
         configured: boolean;
+        twilioNumber?: string;
         flow: Record<string, string>;
         note: string;
       }>("/api/exotel/setup").catch(() => null),
@@ -148,7 +150,7 @@ export function Dashboard() {
     setDraftPersona(settings.persona);
     setStats(settings.stats);
     setCalls(callsJson.calls);
-    if (setup) setExotel(setup);
+    if (setup) setPhoneSetup(setup);
     if (!settings.persona.profileSaved) {
       setEditingProfile(true);
     }
@@ -348,51 +350,31 @@ export function Dashboard() {
             Counts real phone calls only. Test calls never change these numbers.
           </p>
 
-          {exotel ? (
+          {phoneSetup ? (
             <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
               <h2 className="font-heading text-lg font-semibold">
-                Connect phone (Exotel)
+                Live phone
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {exotel.configured
-                  ? "Paste this loop into App Bazaar on your trial number — back-and-forth talk, no Voicebot wait."
-                  : "Add Exotel API secrets plus APP_INTERNAL_SECRET or EXOTEL_WEBHOOK_TOKEN, then paste these URLs."}
+                Agent picks up, talks, hangs up when done. No recording step.
               </p>
               <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
                 <li>
-                  Passthru start:{" "}
+                  Twilio Voice webhook (POST):{" "}
                   <code className="break-all text-xs">
-                    {exotel.flow.step1_passthru_start}
+                    {phoneSetup.flow.voiceWebhook}
                   </code>
                 </li>
                 <li>
-                  Play greeting:{" "}
-                  <code className="break-all text-xs">
-                    {exotel.flow.step2_play_greeting}
-                  </code>
+                  {phoneSetup.twilioNumber
+                    ? `Exotel Connect → dial ${phoneSetup.twilioNumber}`
+                    : phoneSetup.flow.step2}
                 </li>
-                <li>Record (short, ~5s silence timeout)</li>
-                <li>
-                  Passthru turn (200=continue, 302=end):{" "}
-                  <code className="break-all text-xs">
-                    {exotel.flow.step4_passthru_turn}
-                  </code>
-                </li>
-                <li>
-                  Play reply:{" "}
-                  <code className="break-all text-xs">
-                    {exotel.flow.step5_play_reply}
-                  </code>
-                </li>
-                <li>Arrow from Play reply → back to Record (loop)</li>
-                <li>
-                  Passthru end (from turn 302):{" "}
-                  <code className="break-all text-xs">
-                    {exotel.flow.step7_passthru_end}
-                  </code>
-                </li>
+                <li>{phoneSetup.flow.step3}</li>
               </ol>
-              <p className="mt-3 text-xs text-muted-foreground">{exotel.note}</p>
+              <p className="mt-3 text-xs text-muted-foreground">
+                {phoneSetup.note}
+              </p>
             </section>
           ) : null}
 

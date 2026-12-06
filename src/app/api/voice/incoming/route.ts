@@ -4,17 +4,22 @@ import { checkRateLimit, requireTwilioSignature } from "@/lib/security";
 import { createCall, getPersona } from "@/lib/store";
 import { speakOnCall } from "@/lib/twilio-speak";
 
+/**
+ * Live phone path: pick up → agent starts → listen (speech) → reply → hang up when done.
+ * No recording / voicemail step.
+ */
 export async function POST(request: Request) {
   const verified = await requireTwilioSignature(request);
   if (verified instanceof Response) return verified;
 
   const from = verified.params.From || "unknown";
-  const to = verified.params.To || "twin";
+  const to = verified.params.To || "krid";
   const callSid = verified.params.CallSid || "";
 
   const VoiceResponse = twilio.twiml.VoiceResponse;
   const twiml = new VoiceResponse();
   const persona = await getPersona();
+  const base = publicBaseUrl(request.url);
 
   const globalLimit = checkRateLimit({
     key: "phone-openai:global",
@@ -27,23 +32,12 @@ export async function POST(request: Request) {
     windowMs: 60 * 60 * 1000,
   });
 
-  if (!globalLimit.ok || !callerLimit.ok) {
+  if (!globalLimit.ok || !callerLimit.ok || !persona.agentEnabled) {
     await speakOnCall({
       twiml,
-      text: `Hey, you've reached ${persona.displayName}'s AI assistant. We're at capacity right now — please try again later or WhatsApp.`,
-      voice: persona.openaiTtsVoice,
-      requestUrl: request.url,
-    });
-    twiml.hangup();
-    return new Response(twiml.toString(), {
-      headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
-    });
-  }
-
-  if (!persona.agentEnabled) {
-    await speakOnCall({
-      twiml,
-      text: `Hey, you've reached ${persona.displayName}'s AI assistant. Can't talk right now — ping on WhatsApp.`,
+      text: persona.agentEnabled
+        ? `Hey, you've reached ${persona.displayName}'s AI assistant. Please try again later.`
+        : `Hey, you've reached ${persona.displayName}'s AI assistant. Can't talk right now.`,
       voice: persona.openaiTtsVoice,
       requestUrl: request.url,
     });
@@ -61,29 +55,25 @@ export async function POST(request: Request) {
     externalId: callSid || undefined,
   });
 
-  const base = publicBaseUrl(request.url);
-  await speakOnCall({
-    twiml,
-    text: persona.greeting,
-    voice: persona.openaiTtsVoice,
-    requestUrl: request.url,
-  });
-
   const gather = twiml.gather({
     input: ["speech"],
     action: `${base}/api/voice/gather?callId=${encodeURIComponent(call.id)}`,
     method: "POST",
     speechTimeout: "auto",
-    timeout: 6,
+    timeout: 5,
     language: "en-IN",
+    actionOnEmptyResult: true,
   });
+
+  // Agent starts immediately (greeting is the first agent line).
   await speakOnCall({
     twiml,
     intoGather: gather,
-    text: "Haan, bol.",
+    text: persona.greeting,
     voice: persona.openaiTtsVoice,
     requestUrl: request.url,
   });
+
   twiml.redirect(
     `${base}/api/voice/gather?callId=${encodeURIComponent(call.id)}&empty=1`,
   );
@@ -92,7 +82,7 @@ export async function POST(request: Request) {
     headers: {
       "Content-Type": "text/xml",
       "Cache-Control": "no-store",
-      "X-Twin-Call-Id": call.id,
+      "X-Krid-Call-Id": call.id,
     },
   });
 }

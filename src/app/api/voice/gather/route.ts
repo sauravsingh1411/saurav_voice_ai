@@ -1,16 +1,35 @@
 import twilio from "twilio";
 import { generateAgentReply } from "@/lib/agent";
+import { conversationShouldEnd } from "@/lib/conversation";
 import { publicBaseUrl } from "@/lib/config";
+import { finishCall } from "@/lib/finish-call";
 import { checkRateLimit, requireTwilioSignature } from "@/lib/security";
 import {
   appendTranscript,
   getCall,
   getPersona,
-  updateCall,
 } from "@/lib/store";
 import { speakOnCall } from "@/lib/twilio-speak";
 
 const MAX_CALLER_TURNS = 8;
+
+async function hangupWithBrief(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  twiml: any,
+  callId: string,
+  text: string,
+  voice: string | undefined,
+  requestUrl: string,
+) {
+  await speakOnCall({
+    twiml,
+    text,
+    voice,
+    requestUrl,
+  });
+  twiml.hangup();
+  await finishCall(callId).catch(() => undefined);
+}
 
 export async function POST(request: Request) {
   const verified = await requireTwilioSignature(request);
@@ -53,67 +72,88 @@ export async function POST(request: Request) {
 
   const callerTurns = call.transcript.filter((m) => m.role === "caller").length;
   if (!spendLimit.ok || !globalLimit.ok || callerTurns >= MAX_CALLER_TURNS) {
-    await speakOnCall({
+    await hangupWithBrief(
       twiml,
-      text: `Thanks — I've noted this for ${persona.displayName}. Please WhatsApp if there's more. Bye.`,
-      voice: persona.openaiTtsVoice,
-      requestUrl: request.url,
-    });
-    twiml.hangup();
-    if (call.status === "in_progress") {
-      await updateCall(call.id, {
-        status: "completed",
-        endedAt: new Date().toISOString(),
-      });
-    }
+      call.id,
+      `Thanks — I'll make sure ${persona.displayName} gets this. Bye.`,
+      persona.openaiTtsVoice,
+      request.url,
+    );
     return new Response(twiml.toString(), {
       headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
     });
   }
 
-  if (!speechResult && empty) {
+  if (!speechResult) {
+    // Second empty in a row → hang up. First empty → ask once more.
+    if (empty) {
+      await hangupWithBrief(
+        twiml,
+        call.id,
+        "No worries — call again anytime. Bye.",
+        persona.openaiTtsVoice,
+        request.url,
+      );
+      return new Response(twiml.toString(), {
+        headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
+      });
+    }
+
+    const gather = twiml.gather({
+      input: ["speech"],
+      action: `${base}/api/voice/gather?callId=${encodeURIComponent(call.id)}`,
+      method: "POST",
+      speechTimeout: "auto",
+      timeout: 5,
+      language: "en-IN",
+      actionOnEmptyResult: true,
+    });
     await speakOnCall({
       twiml,
-      text: "Missed that — one more time, bol.",
+      intoGather: gather,
+      text: "Missed that — one more time?",
       voice: persona.openaiTtsVoice,
       requestUrl: request.url,
     });
-  } else if (speechResult) {
-    await appendTranscript(call.id, "caller", speechResult);
-    const refreshed = await getCall(call.id);
-    const reply = await generateAgentReply({
-      persona,
-      transcript: refreshed?.transcript ?? call.transcript,
-      latestCallerText: speechResult,
-    });
-    await appendTranscript(call.id, "agent", reply.text);
-    await speakOnCall({
-      twiml,
-      text: reply.text,
-      voice: persona.openaiTtsVoice,
-      requestUrl: request.url,
-    });
-  } else {
-    await speakOnCall({
-      twiml,
-      text: "Still here — bol na.",
-      voice: persona.openaiTtsVoice,
-      requestUrl: request.url,
+    twiml.redirect(
+      `${base}/api/voice/gather?callId=${encodeURIComponent(call.id)}&empty=1`,
+    );
+    return new Response(twiml.toString(), {
+      headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
     });
   }
 
-  const nextTurns =
-    (await getCall(call.id))?.transcript.filter((m) => m.role === "caller")
-      .length ?? callerTurns + (speechResult ? 1 : 0);
+  await appendTranscript(call.id, "caller", speechResult);
 
-  if (nextTurns >= MAX_CALLER_TURNS) {
-    await speakOnCall({
+  if (conversationShouldEnd(speechResult)) {
+    await hangupWithBrief(
       twiml,
-      text: `Got it — I'll make sure ${persona.displayName} gets this. Take care.`,
-      voice: persona.openaiTtsVoice,
-      requestUrl: request.url,
+      call.id,
+      `Theek hai — I'll make sure ${persona.displayName} gets this. Bye.`,
+      persona.openaiTtsVoice,
+      request.url,
+    );
+    return new Response(twiml.toString(), {
+      headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
     });
-    twiml.hangup();
+  }
+
+  const refreshed = await getCall(call.id);
+  const reply = await generateAgentReply({
+    persona,
+    transcript: refreshed?.transcript ?? call.transcript,
+    latestCallerText: speechResult,
+  });
+  await appendTranscript(call.id, "agent", reply.text);
+
+  if (conversationShouldEnd(reply.text) || callerTurns + 1 >= MAX_CALLER_TURNS) {
+    await hangupWithBrief(
+      twiml,
+      call.id,
+      reply.text,
+      persona.openaiTtsVoice,
+      request.url,
+    );
     return new Response(twiml.toString(), {
       headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
     });
@@ -124,23 +164,20 @@ export async function POST(request: Request) {
     action: `${base}/api/voice/gather?callId=${encodeURIComponent(call.id)}`,
     method: "POST",
     speechTimeout: "auto",
-    timeout: 6,
+    timeout: 5,
     language: "en-IN",
+    actionOnEmptyResult: true,
   });
   await speakOnCall({
     twiml,
     intoGather: gather,
-    text: "Haan.",
+    text: reply.text,
     voice: persona.openaiTtsVoice,
     requestUrl: request.url,
   });
-  await speakOnCall({
-    twiml,
-    text: "Theek hai, catch you later.",
-    voice: persona.openaiTtsVoice,
-    requestUrl: request.url,
-  });
-  twiml.hangup();
+  twiml.redirect(
+    `${base}/api/voice/gather?callId=${encodeURIComponent(call.id)}&empty=1`,
+  );
 
   return new Response(twiml.toString(), {
     headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
