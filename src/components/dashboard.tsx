@@ -351,31 +351,44 @@ export function Dashboard() {
           {exotel ? (
             <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
               <h2 className="font-heading text-lg font-semibold">
-                Exotel setup
+                Connect phone (Exotel)
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 {exotel.configured
-                  ? "Exotel credentials are connected. Paste these URLs into App Bazaar."
-                  : "Add Exotel secrets first, then paste URLs into App Bazaar."}
+                  ? "Paste this loop into App Bazaar on your trial number — back-and-forth talk, no Voicebot wait."
+                  : "Exotel secrets missing — add them, then paste these URLs."}
               </p>
               <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
                 <li>
-                  Passthru (start):{" "}
+                  Passthru start:{" "}
                   <code className="break-all text-xs">
-                    {exotel.flow.step1_passthru_incoming}
+                    {exotel.flow.step1_passthru_start}
                   </code>
                 </li>
                 <li>
-                  Play greeting URL:{" "}
+                  Play greeting:{" "}
                   <code className="break-all text-xs">
                     {exotel.flow.step2_play_greeting}
                   </code>
                 </li>
-                <li>Record / Voicemail applet (caller leaves message)</li>
+                <li>Record (short, ~5s silence timeout)</li>
                 <li>
-                  Passthru (end):{" "}
+                  Passthru turn (200=continue, 302=end):{" "}
                   <code className="break-all text-xs">
-                    {exotel.flow.step4_passthru_complete}
+                    {exotel.flow.step4_passthru_turn}
+                  </code>
+                </li>
+                <li>
+                  Play reply:{" "}
+                  <code className="break-all text-xs">
+                    {exotel.flow.step5_play_reply}
+                  </code>
+                </li>
+                <li>Arrow from Play reply → back to Record (loop)</li>
+                <li>
+                  Passthru end (from turn 302):{" "}
+                  <code className="break-all text-xs">
+                    {exotel.flow.step7_passthru_end}
                   </code>
                 </li>
               </ol>

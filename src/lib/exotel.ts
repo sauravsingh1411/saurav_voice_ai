@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from "crypto";
 import { publicBaseUrl } from "./config";
 
 export function hasExotel() {
@@ -16,32 +15,17 @@ export function exotelRegionBase() {
     : "https://api.in.exotel.com";
 }
 
-/** Optional shared secret for Exotel webhook query (?token=). */
-export function exotelWebhookToken() {
-  return (
-    process.env.EXOTEL_WEBHOOK_TOKEN?.trim() ||
-    process.env.APP_INTERNAL_SECRET?.trim() ||
-    process.env.EXOTEL_API_TOKEN?.trim() ||
-    ""
-  );
+export function exotelBasicAuthHeader() {
+  const key = process.env.EXOTEL_API_KEY?.trim() || "";
+  const token = process.env.EXOTEL_API_TOKEN?.trim() || "";
+  if (!key || !token) return "";
+  return `Basic ${Buffer.from(`${key}:${token}`).toString("base64")}`;
 }
 
-export function assertExotelWebhook(request: Request) {
-  const expected = exotelWebhookToken();
-  if (!expected) return { ok: true as const };
-  const url = new URL(request.url);
-  const token = url.searchParams.get("token") || "";
-  if (!token) {
-    return { ok: false as const, error: "Missing webhook token" };
-  }
-  try {
-    const a = Buffer.from(expected, "utf8");
-    const b = Buffer.from(token, "utf8");
-    if (a.length !== b.length || !timingSafeEqual(a, b)) {
-      return { ok: false as const, error: "Invalid webhook token" };
-    }
-  } catch {
-    return { ok: false as const, error: "Invalid webhook token" };
+/** Webhooks are public HTTPS endpoints Exotel must reach; do not put secrets in URLs. */
+export function assertExotelWebhook(_request: Request) {
+  if (!hasExotel()) {
+    return { ok: false as const, error: "Exotel not configured" };
   }
   return { ok: true as const };
 }
@@ -55,33 +39,45 @@ export function exotelParams(request: Request, form?: FormData) {
     const v = form.get(key);
     return typeof v === "string" ? v : "";
   };
+
+  // Exotel sometimes nests RecordingUrl under Recording[Url] etc.
+  const recordingUrl =
+    get("RecordingUrl") ||
+    get("Recording[Url]") ||
+    get("recording_url") ||
+    get("Stream[RecordingUrl]") ||
+    "";
+
   return {
-    callSid: get("CallSid") || get("callSid") || "",
+    callSid: get("CallSid") || get("callSid") || get("CallSid") || "",
     from: get("CallFrom") || get("From") || get("from") || "unknown",
     to: get("CallTo") || get("To") || get("to") || "",
     status: get("CallStatus") || get("Status") || "",
-    recordingUrl:
-      get("RecordingUrl") ||
-      get("Stream[RecordingUrl]") ||
-      get("digits") ||
-      "",
+    recordingUrl,
     digits: get("digits") || get("Digits") || "",
   };
 }
 
 export function exotelFlowUrls(requestUrl?: string) {
   const base = publicBaseUrl(requestUrl);
-  const token = exotelWebhookToken();
-  const q = token ? `?token=${encodeURIComponent(token)}` : "";
   return {
-    incoming: `${base}/api/exotel/incoming${q}`,
-    greeting: `${base}/api/exotel/greeting${q}`,
-    complete: `${base}/api/exotel/complete${q}`,
-    voicebot: `${base}/api/exotel/voicebot${q}`,
+    incoming: `${base}/api/exotel/incoming`,
+    greeting: `${base}/api/exotel/greeting`,
+    turn: `${base}/api/exotel/turn`,
+    reply: `${base}/api/exotel/reply`,
+    complete: `${base}/api/exotel/complete`,
   };
 }
 
-export function signExotelState(callId: string) {
-  const secret = exotelWebhookToken() || "krid";
-  return createHmac("sha256", secret).update(callId).digest("hex").slice(0, 24);
+export async function fetchExotelRecording(recordingUrl: string) {
+  const auth = exotelBasicAuthHeader();
+  const res = await fetch(recordingUrl, {
+    headers: auth ? { Authorization: auth } : {},
+  });
+  if (!res.ok) {
+    throw new Error(`Could not download recording (${res.status})`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  const contentType = res.headers.get("content-type") || "audio/mpeg";
+  return { buf, contentType };
 }

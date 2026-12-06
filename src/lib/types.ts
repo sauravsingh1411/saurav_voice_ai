@@ -34,6 +34,7 @@ export interface CallRecord {
   transcript: TranscriptMessage[];
   summary?: CallSummary;
   answeredBy: AnsweredBy;
+  pendingReplyAudioId?: string;
   whatsappStatus: "pending" | "sent" | "mocked" | "failed" | "skipped";
   whatsappPreview?: string;
   whatsappError?: string;
