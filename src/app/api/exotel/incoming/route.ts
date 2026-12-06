@@ -4,13 +4,64 @@ import {
   exotelParams,
   hasExotel,
 } from "@/lib/exotel";
-import { createCall, findCallByExternalId, getPersona } from "@/lib/store";
+import {
+  createCall,
+  findCallByExternalId,
+  getPersona,
+  updateCall,
+} from "@/lib/store";
 
 /**
  * Exotel Passthru (sync) — first applet on inbound.
  * Creates a real phone CallRecord so the dashboard counts it.
- * Return 200 so the flow continues to Play → Record → Complete.
+ * Return 200 → Greeting; non-200 → Exotel Hangup path (stored as missed).
  */
+async function storeMissed(input: {
+  from: string;
+  to: string;
+  callSid?: string;
+  reason: string;
+}) {
+  if (input.callSid) {
+    const existing = await findCallByExternalId(input.callSid);
+    if (existing) {
+      await updateCall(existing.id, {
+        status: "failed",
+        endedAt: new Date().toISOString(),
+        summary: {
+          headline: "Missed call",
+          overview: input.reason,
+          keyPoints: [input.reason],
+          actionNeeded: false,
+          suggestedReply: "",
+          urgency: "low",
+        },
+        whatsappStatus: "skipped",
+      });
+      return;
+    }
+  }
+  const call = await createCall({
+    source: "phone",
+    from: input.from,
+    to: input.to,
+    status: "failed",
+    externalId: input.callSid,
+  });
+  await updateCall(call.id, {
+    endedAt: new Date().toISOString(),
+    summary: {
+      headline: "Missed call",
+      overview: input.reason,
+      keyPoints: [input.reason],
+      actionNeeded: false,
+      suggestedReply: "",
+      urgency: "low",
+    },
+    whatsappStatus: "skipped",
+  });
+}
+
 async function handle(request: Request) {
   if (!hasExotel()) {
     return new Response("Exotel not configured", { status: 503 });
@@ -25,6 +76,8 @@ async function handle(request: Request) {
       ? await request.formData().catch(() => undefined)
       : undefined;
   const params = exotelParams(request, form);
+  const persona = await getPersona();
+  const to = params.to || persona.twinPhone || "exotel";
 
   const globalLimit = checkRateLimit({
     key: "phone-openai:global",
@@ -37,12 +90,22 @@ async function handle(request: Request) {
     windowMs: 60 * 60 * 1000,
   });
   if (!globalLimit.ok || !callerLimit.ok) {
-    // 302 → optional "busy" path in Exotel flow if configured
+    await storeMissed({
+      from: params.from,
+      to,
+      callSid: params.callSid || undefined,
+      reason: "Agent was at capacity — call not answered.",
+    }).catch(() => undefined);
     return new Response("capacity", { status: 302 });
   }
 
-  const persona = await getPersona();
   if (!persona.agentEnabled) {
+    await storeMissed({
+      from: params.from,
+      to,
+      callSid: params.callSid || undefined,
+      reason: "Agent was Off — call not answered.",
+    }).catch(() => undefined);
     return new Response("agent-off", { status: 302 });
   }
 
@@ -52,7 +115,7 @@ async function handle(request: Request) {
       await createCall({
         source: "phone",
         from: params.from,
-        to: params.to || persona.twinPhone || "exotel",
+        to,
         openingLine: persona.greeting,
         externalId: params.callSid,
       });
@@ -61,7 +124,7 @@ async function handle(request: Request) {
     await createCall({
       source: "phone",
       from: params.from,
-      to: params.to || persona.twinPhone || "exotel",
+      to,
       openingLine: persona.greeting,
     });
   }
