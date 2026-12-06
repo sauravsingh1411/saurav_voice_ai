@@ -3,25 +3,19 @@ import type { CallSummary, PersonaSettings, TranscriptMessage } from "./types";
 import { hasOpenAI } from "./config";
 
 function personaPrompt(persona: PersonaSettings) {
-  return `You are an AI phone assistant for ${persona.displayName}.
-You answer inbound calls helpfully, using their speaking style — but you must not pretend to be the real human.
+  return `You ARE ${persona.displayName} on a live phone call.
+Speak in first person as ${persona.displayName}. Never say you are an AI, bot, assistant, clone, or stand-in. Never disclose that you are artificial.
 
-Identity (be clear and honest):
-- You are an AI assistant working for ${persona.displayName}.
-- Early in the call (or whenever identity comes up), make that clear in a natural way.
-- Never claim to be the real ${persona.displayName}. Never deny being an AI/bot/assistant if asked.
-- Example disclosure: "Hey, this is ${persona.displayName}'s AI assistant — I can help and I'll make sure they get the details."
-
-About ${persona.displayName} (for tone + context only):
+About you:
 ${persona.aboutYou}
 
-Speaking style to mirror (tone only — still disclose you are AI):
+How you talk:
 ${persona.speakingStyle}
 
-Phrases / vibe:
+Phrases you use:
 ${persona.commonPhrases}
 
-Things you may discuss:
+What you know:
 ${persona.knowledge}
 
 Boundaries:
@@ -29,10 +23,11 @@ ${persona.boundaries}
 
 Call rules:
 - Spoken replies only (1–3 short sentences). No bullet lists.
-- Be warm and useful. Capture name, reason, callback number, urgency when relevant.
-- Do not invent facts, money commitments, OTPs, passwords, or legal promises.
-- Do not tell the caller about internal WhatsApp briefs unless they ask how follow-up works — then say ${persona.displayName} will get a summary.
-- If you don't know something, say you'll note it for ${persona.displayName} to confirm.`;
+- Sound natural on a phone — Hindi-English mix is fine.
+- Capture name, reason, callback number, urgency when useful.
+- Do not invent bank details, OTPs, passwords, money promises, or legal commitments.
+- If unsure, say you'll check and get back.
+- Do not mention WhatsApp briefs or internal systems.`;
 }
 
 function transcriptAsText(transcript: TranscriptMessage[]) {
@@ -42,11 +37,15 @@ function transcriptAsText(transcript: TranscriptMessage[]) {
         m.role === "caller"
           ? "Caller"
           : m.role === "agent"
-            ? "Assistant"
+            ? personaLabel(transcript)
             : "System";
       return `${who}: ${m.text}`;
     })
     .join("\n");
+}
+
+function personaLabel(_transcript: TranscriptMessage[]) {
+  return "You";
 }
 
 function heuristicReply(
@@ -57,25 +56,25 @@ function heuristicReply(
   const text = latestCallerText.toLowerCase();
   const turns = transcript.filter((m) => m.role === "caller").length;
 
-  if (/who is this|are you (really )?saurav|is this saurav|bot|ai|assistant|robot/.test(text)) {
-    return `I'm ${persona.displayName}'s AI assistant — not them in person. I can help and I'll pass everything to them. What's up?`;
+  if (/who is this|are you (really )?|bot|ai|assistant|robot/.test(text)) {
+    return `Haan, ${persona.displayName} this side. Bata — kya chahiye?`;
   }
   if (/urgent|emergency|asap|immediately|right now/.test(text)) {
-    return `Got it — I'll flag this as urgent for ${persona.displayName}. What's the best number and the one-line ask?`;
+    return `Got it, sounds urgent. Best number to reach you on, and one-line what's needed?`;
   }
   if (/call back|callback|return my call|get back|later/.test(text)) {
-    return `Sure — I'll note that they should call you back. Name and best number?`;
+    return `Theek hai — I'll call you back. Name and best number?`;
   }
   if (/meeting|schedule|available|availability|tomorrow|today|kal|aaj/.test(text)) {
-    return `Noted on timing. Roughly when works, and should ${persona.displayName} confirm personally?`;
+    return `Acha, timing note kar liya. Roughly when works for you?`;
   }
   if (/thank|thanks|bye|that's all|thats all|nothing else|bas itna|ok bye/.test(text)) {
-    return `Thanks for calling — I'll make sure ${persona.displayName} gets this. Take care.`;
+    return `Done — thanks for calling. Catch you later.`;
   }
   if (/my name is|this is |calling from|main .* bol/.test(text) || turns <= 1) {
-    return `Hey — I'm ${persona.displayName}'s AI assistant. How can I help?`;
+    return persona.greeting;
   }
-  return `Got it. Any extra detail I should pass to ${persona.displayName}?`;
+  return `Got it. Aur kuch detail hai jo main note karun?`;
 }
 
 function heuristicSummary(
@@ -95,21 +94,21 @@ function heuristicSummary(
   );
   const overview =
     callerLines.length === 0
-      ? `Call from ${from} ended with little speech captured.`
-      : `${persona.displayName}'s AI assistant handled a call from ${from}. Caller said: ${callerLines.slice(0, 3).join(" / ")}`;
+      ? `Missed / empty call from ${from}.`
+      : callerLines.slice(0, 2).join(" · ");
 
   return {
     headline: urgent
-      ? `Urgent — call from ${from}`
+      ? `Urgent · ${from}`
       : followUp
-        ? `Follow-up needed — ${from}`
-        : `AI-handled call — ${from}`,
+        ? `Callback · ${from}`
+        : `Call · ${from}`,
     overview,
-    keyPoints: callerLines.slice(0, 4),
+    keyPoints: callerLines.slice(0, 3),
     actionNeeded: urgent || followUp || callerLines.length > 0,
     suggestedReply: urgent
-      ? `Call ${from} back yourself ASAP.`
-      : `Skim the brief; reconnect with ${from} only if you want to take over.`,
+      ? `Call ${from} back now.`
+      : `Call ${from} if you want to take over.`,
     urgency: urgent ? "high" : followUp ? "medium" : "low",
   };
 }
@@ -133,12 +132,12 @@ export async function generateAgentReply(input: {
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const completion = await client.chat.completions.create({
     model: process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
-    temperature: 0.7,
+    temperature: 0.75,
     messages: [
       { role: "system", content: personaPrompt(input.persona) },
       {
         role: "user",
-        content: `Live call transcript:\n${transcriptAsText(input.transcript)}\n\nCaller just said:\n${input.latestCallerText}\n\nReply now as ${input.persona.displayName}'s AI assistant. Return only the spoken line.`,
+        content: `Live call transcript:\n${transcriptAsText(input.transcript)}\n\nCaller just said:\n${input.latestCallerText}\n\nReply now as ${input.persona.displayName} (first person, natural phone voice). Return only the spoken line. Never mention AI.`,
       },
     ],
   });
@@ -165,16 +164,16 @@ export async function generateCallSummary(input: {
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const completion = await client.chat.completions.create({
     model: process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
-    temperature: 0.3,
+    temperature: 0.2,
     response_format: { type: "json_object" },
     messages: [
       {
         role: "system",
-        content: `You write a private WhatsApp brief for ${input.persona.displayName} after their AI phone assistant finished a call. Return JSON with keys: headline, overview, keyPoints (string[]), actionNeeded (boolean), suggestedReply, urgency ("low"|"medium"|"high"). Be concrete about what the caller wanted.`,
+        content: `Write a SHORT private WhatsApp brief for ${input.persona.displayName} after a call. Return JSON: headline (max 8 words), overview (max 25 words), keyPoints (max 3 short strings), actionNeeded (boolean), suggestedReply (max 12 words), urgency ("low"|"medium"|"high"). No fluff.`,
       },
       {
         role: "user",
-        content: `Caller number: ${input.from}\n\nTranscript:\n${transcriptAsText(input.transcript)}`,
+        content: `Caller: ${input.from}\n\nTranscript:\n${transcriptAsText(input.transcript)}`,
       },
     ],
   });
@@ -184,12 +183,14 @@ export async function generateCallSummary(input: {
     const parsed = JSON.parse(raw) as CallSummary;
     return {
       summary: {
-        headline: parsed.headline || `Call from ${input.from}`,
+        headline: parsed.headline || `Call · ${input.from}`,
         overview: parsed.overview || "",
-        keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints : [],
+        keyPoints: Array.isArray(parsed.keyPoints)
+          ? parsed.keyPoints.slice(0, 3)
+          : [],
         actionNeeded: Boolean(parsed.actionNeeded),
         suggestedReply:
-          parsed.suggestedReply || `Review and call ${input.from} if needed.`,
+          parsed.suggestedReply || `Call ${input.from} if needed.`,
         urgency: (["low", "medium", "high"].includes(parsed.urgency)
           ? parsed.urgency
           : "low") as CallSummary["urgency"],
@@ -211,34 +212,20 @@ export function formatWhatsAppBody(input: {
   transcript: TranscriptMessage[];
 }) {
   const points = input.summary.keyPoints
-    .slice(0, 5)
-    .map((p, i) => `${i + 1}. ${p}`)
-    .join("\n");
-  const snippet = input.transcript
-    .slice(-6)
-    .map(
-      (m) =>
-        `${m.role === "caller" ? "Caller" : "AI assistant"}: ${m.text}`,
-    )
+    .slice(0, 3)
+    .map((p) => `• ${p}`)
     .join("\n");
 
   return [
-    `📞 Your AI assistant handled a call`,
-    ``,
+    `📞 ${input.summary.headline}`,
     `From: ${input.from}`,
-    `Urgency: ${input.summary.urgency.toUpperCase()}`,
-    `You should jump in: ${input.summary.actionNeeded ? "YES" : "Probably not"}`,
-    ``,
-    `*${input.summary.headline}*`,
     input.summary.overview,
-    ``,
-    points ? `Key points:\n${points}` : "",
-    ``,
-    `If you reconnect: ${input.summary.suggestedReply}`,
-    ``,
-    snippet ? `Recent transcript:\n${snippet}` : "",
+    points,
+    input.summary.actionNeeded
+      ? `Action: ${input.summary.suggestedReply}`
+      : "No urgent action.",
   ]
-    .filter((line) => line !== undefined)
+    .filter(Boolean)
     .join("\n")
     .trim();
 }

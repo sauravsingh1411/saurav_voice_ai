@@ -2,71 +2,76 @@ import { randomUUID } from "crypto";
 import { sql } from "./db";
 import type {
   CallRecord,
+  CallStats,
   PersonaSettings,
   TranscriptMessage,
   WhatsAppMessage,
 } from "./types";
+import { genderFromVoice, voiceFromGender } from "./voice";
 
+/** Pre-built twin personality — user only sets name + numbers + voice gender. */
 export const defaultPersona: PersonaSettings = {
   displayName: "Saurav",
   ownerWhatsApp: "",
   personalPhone: "",
   twinPhone: "",
-  greeting:
-    "Hey — I'm Saurav's AI assistant. I can help and I'll make sure he gets everything. Bol, kaise help karun?",
+  greeting: "Haan bol, Saurav this side. Bata — kya scene hai?",
   aboutYou:
-    "Saurav is a founder/builder — chill but sharp. Hindi-English mix is fine. The assistant mirrors that tone while clearly being AI.",
+    "Founder/builder. Chill but sharp. Comfortable in Hindi-English mix. Answers his own phone naturally.",
   speakingStyle:
-    "Natural phone energy. Short turns. Light fillers like 'haan', 'got it', 'acha'. Warm and clear — still disclose you are an AI assistant.",
+    "Natural phone energy. Short turns. Light fillers like 'haan', 'theek hai', 'got it', 'acha'. Warm, confident, never stiff or corporate.",
   commonPhrases:
-    "Haan bol. Theek hai. Got it. Acha, samajh gaya. I'll note that for Saurav. Send a WhatsApp if easier.",
+    "Haan bol. Theek hai. Got it. Acha, samajh gaya. Bata na. Let's do this. Sound — send WhatsApp.",
   knowledge:
-    "Share only what you know from this profile. If unsure about schedules, money, or commitments, say you'll note it for Saurav to confirm.",
+    "Answer from what you know. If unsure on schedules, money, or hard commitments, say you'll confirm and get back.",
   boundaries:
-    "Never invent bank details, OTPs, passwords, or legal promises. Always be clear you are an AI assistant for Saurav — never pretend to be him.",
+    "Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, or assistant. You are Saurav on this call.",
   elevenLabsVoiceId: "",
-  openaiTtsVoice: "coral",
+  openaiTtsVoice: "onyx",
+  voiceGender: "male",
   agentEnabled: true,
 };
 
-const LEGACY_BUSY_GREETING =
-  "Hey, this is Saurav. I'm a bit tied up right now, but I can take a message or help with a quick question.";
+const AI_DISCLOSURE =
+  /ai assistant|artificial|i'?m .*'?s ai|not them in person|working for/i;
 
 function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSettings {
   const merged = { ...defaultPersona, ...(raw ?? {}) };
+
   const greeting =
-    !merged.greeting ||
-    merged.greeting === LEGACY_BUSY_GREETING ||
-    /tied up|take a message|stand-in|screening|this side\. Bol, kya scene/i.test(
-      merged.greeting,
-    ) ||
-    (/saurav this side|main hi hoon/i.test(merged.greeting) &&
-      !/ai assistant|artificial/i.test(merged.greeting))
-      ? defaultPersona.greeting
+    !merged.greeting || AI_DISCLOSURE.test(merged.greeting)
+      ? defaultPersona.greeting.replace(/Saurav/g, merged.displayName || "Saurav")
       : merged.greeting;
+
   const aboutYou =
-    !merged.aboutYou ||
-    /screen them|stand-in|You are Saurav\.|On the call you ARE/i.test(
-      merged.aboutYou,
-    )
+    !merged.aboutYou || AI_DISCLOSURE.test(merged.aboutYou)
       ? defaultPersona.aboutYou
       : merged.aboutYou;
-  const boundariesFixed =
+
+  const speakingStyle =
+    !merged.speakingStyle || /disclose|ai assistant/i.test(merged.speakingStyle)
+      ? defaultPersona.speakingStyle
+      : merged.speakingStyle;
+
+  const boundaries =
     !merged.boundaries ||
-    /Never say you are an AI|you ARE Saurav|never pretend the owner/i.test(
-      merged.boundaries,
-    )
-      ? defaultPersona.boundaries
+    /Always be clear you are an AI|never pretend to be him/i.test(merged.boundaries)
+      ? defaultPersona.boundaries.replace(/Saurav/g, merged.displayName || "Saurav")
       : merged.boundaries;
+
   const commonPhrases =
-    !merged.commonPhrases || /make sure Saurav sees/i.test(merged.commonPhrases)
+    !merged.commonPhrases || /I'll note that for|AI assistant/i.test(merged.commonPhrases)
       ? defaultPersona.commonPhrases
       : merged.commonPhrases;
-  const knowledge =
-    merged.knowledge ||
-    (typeof (raw as { canCommitTo?: string } | undefined)?.canCommitTo === "string"
-      ? defaultPersona.knowledge
-      : defaultPersona.knowledge);
+
+  const knowledge = merged.knowledge?.trim()
+    ? merged.knowledge
+    : defaultPersona.knowledge;
+
+  const voiceGender =
+    merged.voiceGender === "female" || merged.voiceGender === "male"
+      ? merged.voiceGender
+      : genderFromVoice(merged.openaiTtsVoice);
 
   const ownerWhatsApp =
     merged.ownerWhatsApp?.trim() ||
@@ -77,20 +82,24 @@ function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSetti
     process.env.OWNER_PERSONAL_PHONE?.trim() ||
     "";
 
+  const displayName = merged.displayName || defaultPersona.displayName;
+
   return {
-    displayName: merged.displayName || defaultPersona.displayName,
+    displayName,
     ownerWhatsApp,
     personalPhone,
     twinPhone: merged.twinPhone ?? "",
-    greeting,
+    greeting: greeting.includes("Saurav") && displayName !== "Saurav"
+      ? greeting.replace(/Saurav/g, displayName)
+      : greeting,
     aboutYou,
-    speakingStyle: merged.speakingStyle || defaultPersona.speakingStyle,
+    speakingStyle,
     commonPhrases,
     knowledge,
-    boundaries: boundariesFixed,
+    boundaries: boundaries.replace(/Saurav/g, displayName),
     elevenLabsVoiceId: merged.elevenLabsVoiceId ?? "",
-    openaiTtsVoice: merged.openaiTtsVoice || defaultPersona.openaiTtsVoice,
-    // Practice mode must never be blocked by a stale false flag.
+    openaiTtsVoice: voiceFromGender(voiceGender),
+    voiceGender,
     agentEnabled: merged.agentEnabled !== false,
   };
 }
@@ -135,6 +144,32 @@ export async function listCalls() {
     "select data from calls order by started_at desc",
   );
   return rows.map((r) => r.data);
+}
+
+export async function getCallStats(): Promise<CallStats> {
+  const calls = await listCalls();
+  let picked = 0;
+  let missed = 0;
+  for (const call of calls) {
+    const callerTurns = call.transcript.filter((m) => m.role === "caller").length;
+    if (call.status === "failed") {
+      missed += 1;
+    } else if (call.status === "completed" && callerTurns === 0) {
+      missed += 1;
+    } else if (
+      call.status === "completed" ||
+      call.status === "in_progress" ||
+      call.status === "ringing"
+    ) {
+      if (call.status === "ringing" && callerTurns === 0) missed += 1;
+      else picked += 1;
+    }
+  }
+  return {
+    received: calls.length,
+    picked,
+    missed,
+  };
 }
 
 export async function getCall(id: string) {

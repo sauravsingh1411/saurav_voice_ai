@@ -2,6 +2,8 @@ export type CallStatus = "ringing" | "in_progress" | "completed" | "failed";
 
 export type MessageRole = "caller" | "agent" | "system";
 
+export type VoiceGender = "male" | "female";
+
 export interface TranscriptMessage {
   id: string;
   role: MessageRole;
@@ -47,6 +49,7 @@ export interface PersonaSettings {
   boundaries: string;
   elevenLabsVoiceId: string;
   openaiTtsVoice: string;
+  voiceGender: VoiceGender;
   agentEnabled: boolean;
 }
 
@@ -63,4 +66,10 @@ export interface AppStore {
   persona: PersonaSettings;
   calls: CallRecord[];
   whatsappInbox: WhatsAppMessage[];
+}
+
+export interface CallStats {
+  received: number;
+  picked: number;
+  missed: number;
 }

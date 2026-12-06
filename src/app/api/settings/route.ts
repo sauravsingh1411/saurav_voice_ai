@@ -1,21 +1,16 @@
 import { z } from "zod";
 import { integrationStatus } from "@/lib/config";
 import { privateJson, requireAppUser } from "@/lib/security";
-import { getPersona, updatePersona } from "@/lib/store";
+import { getCallStats, getPersona, updatePersona } from "@/lib/store";
+import type { PersonaSettings } from "@/lib/types";
+import { voiceFromGender } from "@/lib/voice";
 
 const patchSchema = z.object({
   displayName: z.string().min(1).max(80).optional(),
   ownerWhatsApp: z.string().max(40).optional(),
   personalPhone: z.string().max(40).optional(),
   twinPhone: z.string().max(40).optional(),
-  greeting: z.string().max(500).optional(),
-  aboutYou: z.string().max(2000).optional(),
-  speakingStyle: z.string().max(1000).optional(),
-  commonPhrases: z.string().max(1000).optional(),
-  knowledge: z.string().max(3000).optional(),
-  boundaries: z.string().max(2000).optional(),
-  elevenLabsVoiceId: z.string().max(120).optional(),
-  openaiTtsVoice: z.string().max(40).optional(),
+  voiceGender: z.enum(["male", "female"]).optional(),
   agentEnabled: z.boolean().optional(),
 });
 
@@ -24,9 +19,10 @@ export async function GET(request: Request) {
     const user = await requireAppUser(request);
     if (user instanceof Response) return user;
 
-    const persona = await getPersona();
+    const [persona, stats] = await Promise.all([getPersona(), getCallStats()]);
     return privateJson({
       persona,
+      stats,
       integrations: integrationStatus(),
     });
   } catch (error) {
@@ -49,9 +45,24 @@ export async function PUT(request: Request) {
         { status: 400 },
       );
     }
-    const persona = await updatePersona(parsed.data);
+
+    const current = await getPersona();
+    const displayName =
+      (parsed.data.displayName || current.displayName).trim() || "Saurav";
+    const voiceGender = parsed.data.voiceGender || current.voiceGender;
+    const patch: Partial<PersonaSettings> = {
+      ...parsed.data,
+      voiceGender,
+      openaiTtsVoice: voiceFromGender(voiceGender),
+      greeting: `Haan bol, ${displayName} this side. Bata — kya scene hai?`,
+      boundaries: `Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, or assistant. You are ${displayName} on this call.`,
+    };
+
+    const persona = await updatePersona(patch);
+    const stats = await getCallStats();
     return privateJson({
       persona,
+      stats,
       integrations: integrationStatus(),
     });
   } catch (error) {

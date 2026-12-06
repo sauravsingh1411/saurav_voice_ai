@@ -67,12 +67,8 @@ export function checkRateLimit(input: {
 }
 
 function signingSecret() {
-  return (
-    process.env.APP_INTERNAL_SECRET?.trim() ||
-    process.env.TWILIO_AUTH_TOKEN?.trim() ||
-    process.env.OPENAI_API_KEY?.trim() ||
-    ""
-  );
+  // Prefer dedicated secret only — do not reuse third-party API credentials.
+  return process.env.APP_INTERNAL_SECRET?.trim() || "";
 }
 
 export function signAudioAccess(audioId: string, expiresAtSec: number) {

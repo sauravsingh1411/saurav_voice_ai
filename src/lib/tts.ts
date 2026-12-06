@@ -24,11 +24,11 @@ export type OpenAiTtsVoice = (typeof OPENAI_TTS_VOICES)[number];
 
 export function resolveTtsVoice(preferred?: string): OpenAiTtsVoice {
   const fromEnv = process.env.OPENAI_TTS_VOICE?.trim();
-  const candidate = (preferred || fromEnv || "coral").toLowerCase();
+  const candidate = (preferred || fromEnv || "onyx").toLowerCase();
   if ((OPENAI_TTS_VOICES as readonly string[]).includes(candidate)) {
     return candidate as OpenAiTtsVoice;
   }
-  return "coral";
+  return "onyx";
 }
 
 export async function synthesizeSpeech(input: {
