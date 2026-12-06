@@ -7,7 +7,10 @@ import type {
   TranscriptMessage,
   WhatsAppMessage,
 } from "./types";
+import { callOutcome } from "./call-outcome";
 import { genderFromVoice, voiceFromGender } from "./voice";
+
+export { callOutcome } from "./call-outcome";
 
 /** Pre-built twin personality — user only sets name + numbers + voice gender. */
 export const defaultPersona: PersonaSettings = {
@@ -31,6 +34,7 @@ export const defaultPersona: PersonaSettings = {
   openaiTtsVoice: "onyx",
   voiceGender: "male",
   agentEnabled: true,
+  profileSaved: false,
 };
 
 const HIDES_AI =
@@ -108,6 +112,11 @@ function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSetti
     openaiTtsVoice: voiceFromGender(voiceGender),
     voiceGender,
     agentEnabled: merged.agentEnabled !== false,
+    profileSaved:
+      Boolean(merged.profileSaved) ||
+      Boolean(
+        (merged.personalPhone || merged.ownerWhatsApp || merged.twinPhone)?.trim(),
+      ),
   };
 }
 
@@ -153,24 +162,19 @@ export async function listCalls() {
   return rows.map((r) => r.data);
 }
 
+export async function listPhoneCalls() {
+  return (await listCalls()).filter((c) => c.source === "phone");
+}
+
 export async function getCallStats(): Promise<CallStats> {
-  const calls = await listCalls();
+  // Dashboard counts real phone calls only — never practice/demo.
+  const calls = await listPhoneCalls();
   let picked = 0;
   let missed = 0;
   for (const call of calls) {
-    const callerTurns = call.transcript.filter((m) => m.role === "caller").length;
-    if (call.status === "failed") {
-      missed += 1;
-    } else if (call.status === "completed" && callerTurns === 0) {
-      missed += 1;
-    } else if (
-      call.status === "completed" ||
-      call.status === "in_progress" ||
-      call.status === "ringing"
-    ) {
-      if (call.status === "ringing" && callerTurns === 0) missed += 1;
-      else picked += 1;
-    }
+    const outcome = callOutcome(call);
+    if (outcome === "missed") missed += 1;
+    else picked += 1;
   }
   return {
     received: calls.length,
@@ -212,6 +216,7 @@ export async function createCall(input: {
     externalId: input.externalId,
     startedAt: new Date().toISOString(),
     transcript: [],
+    answeredBy: "agent",
     whatsappStatus: "pending",
   };
   if (input.openingLine) {

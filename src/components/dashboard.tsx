@@ -6,18 +6,19 @@ import {
   PhoneOff,
   Send,
   LoaderCircle,
-  MessageSquareText,
+  X,
+  Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { callOutcome } from "@/lib/call-outcome";
 import type {
   CallRecord,
   CallStats,
   PersonaSettings,
-  WhatsAppMessage,
 } from "@/lib/types";
 
 type Tab = "dashboard" | "profile";
@@ -42,6 +43,7 @@ const emptyPersona: PersonaSettings = {
   openaiTtsVoice: "onyx",
   voiceGender: "male",
   agentEnabled: true,
+  profileSaved: false,
 };
 
 async function apiFetch<T>(
@@ -64,7 +66,7 @@ async function apiFetch<T>(
         );
       }
     } else if (/sign.?up|sign.?in|log.?in/i.test(raw) || res.status === 401) {
-      throw new Error("Sign in to Cursor to use Twin.");
+      throw new Error("Sign in to Cursor to use Krid.");
     } else {
       throw new Error(`Request failed (${res.status}).`);
     }
@@ -83,15 +85,36 @@ function playSpeech(audio: SpeechPayload) {
   void el.play().catch(() => undefined);
 }
 
+function summaryText(call: CallRecord) {
+  return (
+    call.whatsappPreview ||
+    (call.summary
+      ? [
+          call.summary.headline,
+          call.summary.overview,
+          ...(call.summary.keyPoints || []).map((p) => `• ${p}`),
+          call.summary.actionNeeded
+            ? `Action: ${call.summary.suggestedReply}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : "")
+  );
+}
+
 export function Dashboard() {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [persona, setPersona] = useState<PersonaSettings>(emptyPersona);
+  const [draftPersona, setDraftPersona] = useState<PersonaSettings>(emptyPersona);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [stats, setStats] = useState<CallStats>({
     received: 0,
     picked: 0,
     missed: 0,
   });
-  const [inbox, setInbox] = useState<WhatsAppMessage[]>([]);
+  const [calls, setCalls] = useState<CallRecord[]>([]);
+  const [selectedCall, setSelectedCall] = useState<CallRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
@@ -101,16 +124,19 @@ export function Dashboard() {
   const [callerNumber, setCallerNumber] = useState("+91 98765 43210");
   const [draft, setDraft] = useState("");
   const [turnBusy, setTurnBusy] = useState(false);
-  const [lastBrief, setLastBrief] = useState<string | null>(null);
 
   async function refreshAll() {
-    const [settings, inboxJson] = await Promise.all([
+    const [settings, callsJson] = await Promise.all([
       apiFetch<{ persona: PersonaSettings; stats: CallStats }>("/api/settings"),
-      apiFetch<{ messages: WhatsAppMessage[] }>("/api/whatsapp/inbox"),
+      apiFetch<{ calls: CallRecord[] }>("/api/calls"),
     ]);
     setPersona(settings.persona);
+    setDraftPersona(settings.persona);
     setStats(settings.stats);
-    setInbox(inboxJson.messages);
+    setCalls(callsJson.calls);
+    if (!settings.persona.profileSaved) {
+      setEditingProfile(true);
+    }
   }
 
   useEffect(() => {
@@ -125,30 +151,31 @@ export function Dashboard() {
     });
   }, []);
 
-  async function saveProfile(patch?: Partial<PersonaSettings>) {
+  async function saveProfile() {
     setSaveState("saving");
     setError(null);
-    const body = patch ?? {
-      displayName: persona.displayName,
-      personalPhone: persona.personalPhone,
-      ownerWhatsApp: persona.ownerWhatsApp,
-      twinPhone: persona.twinPhone,
-      voiceGender: persona.voiceGender,
-      agentEnabled: persona.agentEnabled,
-    };
     try {
       const data = await apiFetch<{ persona: PersonaSettings; stats: CallStats }>(
         "/api/settings",
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            displayName: draftPersona.displayName,
+            personalPhone: draftPersona.personalPhone,
+            ownerWhatsApp: draftPersona.ownerWhatsApp,
+            twinPhone: draftPersona.twinPhone,
+            voiceGender: draftPersona.voiceGender,
+            agentEnabled: draftPersona.agentEnabled,
+          }),
         },
       );
       setPersona(data.persona);
+      setDraftPersona(data.persona);
       setStats(data.stats);
+      setEditingProfile(false);
       setSaveState("saved");
-      setTimeout(() => setSaveState("idle"), 1400);
+      setTimeout(() => setSaveState("idle"), 1200);
     } catch (e) {
       setSaveState("idle");
       setError(e instanceof Error ? e.message : "Save failed");
@@ -157,17 +184,29 @@ export function Dashboard() {
 
   async function toggleAgent(checked: boolean) {
     setPersona((p) => ({ ...p, agentEnabled: checked }));
-    await saveProfile({ agentEnabled: checked });
+    setDraftPersona((p) => ({ ...p, agentEnabled: checked }));
+    try {
+      const data = await apiFetch<{ persona: PersonaSettings; stats: CallStats }>(
+        "/api/settings",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ agentEnabled: checked }),
+        },
+      );
+      setPersona(data.persona);
+      setDraftPersona(data.persona);
+      setStats(data.stats);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update agent");
+    }
   }
 
   async function startDemo() {
     setError(null);
-    setLastBrief(null);
     setTurnBusy(true);
     try {
-      if (!persona.agentEnabled) {
-        await toggleAgent(true);
-      }
+      if (!persona.agentEnabled) await toggleAgent(true);
       const data = await apiFetch<{ call: CallRecord; audio: SpeechPayload }>(
         "/api/demo/start",
         {
@@ -179,6 +218,7 @@ export function Dashboard() {
       setActiveCall(data.call);
       setDraft("");
       playSpeech(data.audio);
+      // Refresh stats/calls — test calls must not change real dashboard numbers.
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start test call");
@@ -215,18 +255,12 @@ export function Dashboard() {
     setTurnBusy(true);
     setError(null);
     try {
-      const data = await apiFetch<{
-        call: CallRecord;
-        delivery: { body?: string };
-      }>("/api/demo/end", {
+      await apiFetch("/api/demo/end", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callId: activeCall.id }),
       });
       setActiveCall(null);
-      setLastBrief(
-        data.delivery?.body || data.call?.whatsappPreview || "Brief ready.",
-      );
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : "End call failed");
@@ -239,17 +273,20 @@ export function Dashboard() {
     return (
       <div className="flex flex-1 items-center justify-center gap-3 p-10 text-muted-foreground">
         <LoaderCircle className="size-5 animate-spin" />
-        Loading Twin…
+        Loading Krid…
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
+    <div className="relative mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
       <header className="mb-6 flex items-center justify-between gap-4 border-b border-border/70 pb-4">
-        <p className="font-heading text-3xl font-extrabold tracking-tight text-primary">
-          Twin
-        </p>
+        <div>
+          <p className="font-heading text-3xl font-extrabold tracking-tight text-primary">
+            Krid
+          </p>
+          <p className="text-xs text-muted-foreground">AI call assistant</p>
+        </div>
         <nav className="flex gap-1 rounded-full bg-secondary/80 p-1">
           <TabButton
             active={tab === "dashboard"}
@@ -272,7 +309,7 @@ export function Dashboard() {
 
       {tab === "dashboard" ? (
         <div className="space-y-6">
-          <section className="flex items-center justify-between rounded-2xl border border-border/80 bg-card/80 px-5 py-4">
+          <section className="flex items-center justify-between rounded-2xl border border-border/80 bg-card/90 px-5 py-4 shadow-sm">
             <div>
               <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
                 Agent
@@ -292,47 +329,37 @@ export function Dashboard() {
             <StatCard label="Picked" value={stats.picked} />
             <StatCard label="Missed" value={stats.missed} />
           </section>
+          <p className="text-xs text-muted-foreground">
+            Counts real phone calls only. Test calls never change these numbers.
+          </p>
 
-          {lastBrief ? (
-            <section className="rounded-2xl border border-primary/25 bg-[#e7f8ef] p-4 text-sm text-[#0b3d2c]">
-              <div className="mb-2 flex items-center gap-2 font-medium">
-                <MessageSquareText className="size-4" />
-                WhatsApp brief
-              </div>
-              <pre className="whitespace-pre-wrap font-sans leading-relaxed">
-                {lastBrief}
-              </pre>
-            </section>
-          ) : null}
-
-          <section className="rounded-2xl border border-border/80 bg-card/80 p-5">
+          <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
             <h2 className="font-heading text-lg font-semibold">Test call</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Practice before real calls. Twin uses your style and discloses it is
-              AI. Voice follows male/female.
+              Practice voice and replies. Does not appear in the call log.
             </p>
 
             {!activeCall ? (
-              <div className="mt-4 space-y-3">
-                <Field label="Caller number">
-                  <Input
-                    value={callerNumber}
-                    onChange={(e) => setCallerNumber(e.target.value)}
-                  />
-                </Field>
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                <Input
+                  className="flex-1"
+                  value={callerNumber}
+                  onChange={(e) => setCallerNumber(e.target.value)}
+                  placeholder="Caller number"
+                />
                 <Button
-                  className="w-full gap-2"
+                  className="gap-2 sm:w-auto"
                   onClick={startDemo}
                   disabled={turnBusy}
                 >
                   <Phone className="size-4" />
-                  Start test call
+                  Start
                 </Button>
               </div>
             ) : (
               <div className="mt-4 space-y-3">
                 <p className="text-sm font-medium">Live · {activeCall.from}</p>
-                <ScrollArea className="h-52 rounded-xl border border-border/70 bg-background/60 p-3">
+                <ScrollArea className="h-40 rounded-xl border border-border/70 bg-background/60 p-3">
                   <div className="space-y-2 pr-2">
                     {activeCall.transcript.map((m) => (
                       <div
@@ -343,9 +370,6 @@ export function Dashboard() {
                             : "bg-secondary"
                         }`}
                       >
-                        <p className="mb-0.5 text-[10px] uppercase opacity-60">
-                          {m.role === "caller" ? "Caller" : persona.displayName}
-                        </p>
                         {m.text}
                       </div>
                     ))}
@@ -378,122 +402,247 @@ export function Dashboard() {
                   disabled={turnBusy}
                 >
                   <PhoneOff className="size-4" />
-                  End call → WhatsApp brief
+                  End test
                 </Button>
               </div>
             )}
           </section>
 
-          {inbox.length > 0 ? (
-            <section className="space-y-3">
-              <h2 className="font-heading text-lg font-semibold">
-                Recent briefs
-              </h2>
-              {inbox.slice(0, 5).map((msg) => (
-                <article
-                  key={msg.id}
-                  className="rounded-xl border border-border/70 bg-[#e7f8ef] p-3 text-sm text-[#0b3d2c]"
-                >
-                  <p className="mb-1 text-[10px] uppercase opacity-60">
-                    {msg.status} · {msg.to}
-                  </p>
-                  <pre className="whitespace-pre-wrap font-sans">{msg.body}</pre>
-                </article>
-              ))}
-            </section>
-          ) : null}
+          <section className="space-y-2">
+            <h2 className="font-heading text-lg font-semibold">Calls</h2>
+            {calls.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                No real calls yet. When someone dials your Krid number, it shows
+                here.
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-border/80 bg-card/90">
+                {calls.map((call, i) => {
+                  const outcome = callOutcome(call);
+                  const brief = summaryText(call);
+                  return (
+                    <div
+                      key={call.id}
+                      className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm ${
+                        i > 0 ? "border-t border-border/60" : ""
+                      }`}
+                    >
+                      <p className="min-w-[8rem] flex-1 font-medium tabular-nums">
+                        {call.from}
+                      </p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                          outcome === "picked"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-900"
+                        }`}
+                      >
+                        {outcome}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {call.answeredBy === "me" ? "me" : "agent"}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="ml-auto h-8"
+                        disabled={!brief}
+                        onClick={() => setSelectedCall(call)}
+                      >
+                        WhatsApp summary
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
       ) : (
-        <div className="space-y-5 rounded-2xl border border-border/80 bg-card/80 p-5">
-          <div>
-            <h2 className="font-heading text-xl font-semibold">Profile</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Only these fields. Tone and answers are pre-built.
-            </p>
+        <div className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
+          <div className="mb-5 flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-xl font-semibold">Profile</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Your numbers and voice for Krid.
+              </p>
+            </div>
+            {persona.profileSaved && !editingProfile ? (
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => {
+                  setDraftPersona(persona);
+                  setEditingProfile(true);
+                }}
+              >
+                <Pencil className="size-4" />
+                Edit
+              </Button>
+            ) : null}
           </div>
 
-          <Field label="Your name">
-            <Input
-              value={persona.displayName}
-              onChange={(e) =>
-                setPersona((p) => ({ ...p, displayName: e.target.value }))
-              }
-            />
-          </Field>
-
-          <Field label="Mobile where agent should run">
-            <Input
-              placeholder="+91…"
-              value={persona.personalPhone}
-              onChange={(e) =>
-                setPersona((p) => ({ ...p, personalPhone: e.target.value }))
-              }
-            />
-          </Field>
-
-          <Field label="WhatsApp for briefs">
-            <Input
-              placeholder="+91…"
-              value={persona.ownerWhatsApp}
-              onChange={(e) =>
-                setPersona((p) => ({ ...p, ownerWhatsApp: e.target.value }))
-              }
-            />
-          </Field>
-
-          <Field label="Forwarding / Twin number">
-            <Input
-              placeholder="Exotel or Twilio number"
-              value={persona.twinPhone}
-              onChange={(e) =>
-                setPersona((p) => ({ ...p, twinPhone: e.target.value }))
-              }
-            />
-          </Field>
-
-          <div className="space-y-2">
-            <Label className="text-xs uppercase tracking-[0.12em] text-muted-foreground">
-              Voice
-            </Label>
-            <div className="grid grid-cols-2 gap-2">
-              <GenderButton
-                active={persona.voiceGender === "male"}
-                label="Male"
-                onClick={() =>
-                  setPersona((p) => ({
-                    ...p,
-                    voiceGender: "male",
-                    openaiTtsVoice: "onyx",
-                  }))
-                }
+          {!editingProfile && persona.profileSaved ? (
+            <div className="space-y-4">
+              <ProfileRow label="Name" value={persona.displayName || "—"} />
+              <ProfileRow
+                label="Mobile where agent runs"
+                value={persona.personalPhone || "—"}
               />
-              <GenderButton
-                active={persona.voiceGender === "female"}
-                label="Female"
-                onClick={() =>
-                  setPersona((p) => ({
-                    ...p,
-                    voiceGender: "female",
-                    openaiTtsVoice: "coral",
-                  }))
-                }
+              <ProfileRow
+                label="WhatsApp for briefs"
+                value={persona.ownerWhatsApp || "—"}
+              />
+              <ProfileRow
+                label="Forwarding / Twin number"
+                value={persona.twinPhone || "—"}
+              />
+              <ProfileRow
+                label="Voice"
+                value={persona.voiceGender === "female" ? "Female" : "Male"}
               />
             </div>
-          </div>
-
-          <Button
-            className="w-full"
-            onClick={() => void saveProfile()}
-            disabled={saveState === "saving"}
-          >
-            {saveState === "saving"
-              ? "Saving…"
-              : saveState === "saved"
-                ? "Saved"
-                : "Save profile"}
-          </Button>
+          ) : (
+            <div className="space-y-4">
+              <Field label="Your name">
+                <Input
+                  value={draftPersona.displayName}
+                  onChange={(e) =>
+                    setDraftPersona((p) => ({
+                      ...p,
+                      displayName: e.target.value,
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="Mobile where agent should run">
+                <Input
+                  placeholder="+91…"
+                  value={draftPersona.personalPhone}
+                  onChange={(e) =>
+                    setDraftPersona((p) => ({
+                      ...p,
+                      personalPhone: e.target.value,
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="WhatsApp for briefs">
+                <Input
+                  placeholder="+91…"
+                  value={draftPersona.ownerWhatsApp}
+                  onChange={(e) =>
+                    setDraftPersona((p) => ({
+                      ...p,
+                      ownerWhatsApp: e.target.value,
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="Forwarding / Twin number">
+                <Input
+                  placeholder="Exotel or Twilio number"
+                  value={draftPersona.twinPhone}
+                  onChange={(e) =>
+                    setDraftPersona((p) => ({
+                      ...p,
+                      twinPhone: e.target.value,
+                    }))
+                  }
+                />
+              </Field>
+              <div className="space-y-2">
+                <Label className="text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                  Voice
+                </Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <GenderButton
+                    active={draftPersona.voiceGender === "male"}
+                    label="Male"
+                    onClick={() =>
+                      setDraftPersona((p) => ({
+                        ...p,
+                        voiceGender: "male",
+                        openaiTtsVoice: "onyx",
+                      }))
+                    }
+                  />
+                  <GenderButton
+                    active={draftPersona.voiceGender === "female"}
+                    label="Female"
+                    onClick={() =>
+                      setDraftPersona((p) => ({
+                        ...p,
+                        voiceGender: "female",
+                        openaiTtsVoice: "coral",
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button
+                  className="flex-1"
+                  onClick={() => void saveProfile()}
+                  disabled={saveState === "saving"}
+                >
+                  {saveState === "saving"
+                    ? "Saving…"
+                    : saveState === "saved"
+                      ? "Saved"
+                      : "Save profile"}
+                </Button>
+                {persona.profileSaved ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDraftPersona(persona);
+                      setEditingProfile(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {selectedCall ? (
+        <>
+          <button
+            type="button"
+            className="fixed inset-0 z-40 bg-black/30"
+            aria-label="Close summary"
+            onClick={() => setSelectedCall(null)}
+          />
+          <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-background shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <div>
+                <p className="font-heading text-lg font-semibold">
+                  WhatsApp summary
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {selectedCall.from}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSelectedCall(null)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+            <ScrollArea className="flex-1 p-4">
+              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
+                {summaryText(selectedCall) || "No summary for this call yet."}
+              </pre>
+            </ScrollArea>
+          </aside>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -524,7 +673,7 @@ function TabButton({
 
 function StatCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl border border-border/80 bg-card/80 px-3 py-4 text-center">
+    <div className="rounded-2xl border border-border/80 bg-card/90 px-3 py-4 text-center shadow-sm">
       <p className="font-heading text-3xl font-bold tabular-nums">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">{label}</p>
     </div>
@@ -544,6 +693,17 @@ function Field({
         {label}
       </Label>
       {children}
+    </div>
+  );
+}
+
+function ProfileRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="border-b border-border/50 pb-3 last:border-0 last:pb-0">
+      <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-1 text-sm font-medium">{value}</p>
     </div>
   );
 }

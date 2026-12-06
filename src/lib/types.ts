@@ -20,6 +20,8 @@ export interface CallSummary {
   urgency: "low" | "medium" | "high";
 }
 
+export type AnsweredBy = "agent" | "me";
+
 export interface CallRecord {
   id: string;
   source: "phone" | "demo";
@@ -31,6 +33,7 @@ export interface CallRecord {
   endedAt?: string;
   transcript: TranscriptMessage[];
   summary?: CallSummary;
+  answeredBy: AnsweredBy;
   whatsappStatus: "pending" | "sent" | "mocked" | "failed" | "skipped";
   whatsappPreview?: string;
   whatsappError?: string;
@@ -51,6 +54,7 @@ export interface PersonaSettings {
   openaiTtsVoice: string;
   voiceGender: VoiceGender;
   agentEnabled: boolean;
+  profileSaved: boolean;
 }
 
 export interface WhatsAppMessage {

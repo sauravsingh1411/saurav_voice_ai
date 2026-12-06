@@ -1,6 +1,6 @@
-# Twin (`saurav_voice_ai`)
+# Krid (`saurav_voice_ai`)
 
-Your AI phone assistant answers inbound calls in your style, clearly identifies as AI, then saves a private WhatsApp-style brief for you (and sends it to WhatsApp when Twilio WhatsApp is configured).
+Krid is your AI phone assistant — answers inbound calls in your style, clearly identifies as AI, then saves a private WhatsApp-style brief for you (and sends it to WhatsApp when configured).
 
 ## How it works
 

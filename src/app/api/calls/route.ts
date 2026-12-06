@@ -1,11 +1,12 @@
 import { privateJson, requireAppUser } from "@/lib/security";
-import { listCalls } from "@/lib/store";
+import { listPhoneCalls } from "@/lib/store";
 
 export async function GET(request: Request) {
   try {
     const user = await requireAppUser(request);
     if (user instanceof Response) return user;
-    const calls = await listCalls();
+    // Real phone calls only — practice/demo never appear here.
+    const calls = await listPhoneCalls();
     return privateJson({ calls });
   } catch (error) {
     const message =

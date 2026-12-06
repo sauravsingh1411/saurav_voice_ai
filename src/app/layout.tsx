@@ -15,9 +15,9 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "Twin — answers the call as you",
+  title: "Krid — AI answers your calls",
   description:
-    "Your voice twin picks up, talks like you, and only you get the WhatsApp summary afterwards.",
+    "Krid picks up in your style, discloses it is AI, and sends you a short WhatsApp brief.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
