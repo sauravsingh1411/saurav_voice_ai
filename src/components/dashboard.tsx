@@ -126,6 +126,7 @@ export function Dashboard() {
   const [turnBusy, setTurnBusy] = useState(false);
   const [phoneSetup, setPhoneSetup] = useState<{
     configured: boolean;
+    needsSecret?: boolean;
     flow: Record<string, string>;
     note: string;
   } | null>(null);
@@ -140,6 +141,7 @@ export function Dashboard() {
       apiFetch<{ calls: CallRecord[] }>("/api/calls"),
       apiFetch<{
         configured: boolean;
+        needsSecret?: boolean;
         flow: Record<string, string>;
         note: string;
       }>("/api/exotel/setup").catch(() => null),
@@ -351,40 +353,41 @@ export function Dashboard() {
           {phoneSetup ? (
             <section className="rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm">
               <h2 className="font-heading text-lg font-semibold">
-                Live phone (Exotel only)
+                Live phone — 3 steps in Exotel
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Free trial number. Agent picks up, talks in turns, hangs up when
-                done. No Twilio number. No paid line.
+                Your Flow Builder has no Play button. Use Greeting. WhatsApp
+                later — this only gets the agent speaking on a real call.
               </p>
-              <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+              {phoneSetup.needsSecret ? (
+                <p className="mt-3 rounded-xl bg-secondary/80 px-3 py-2 text-sm">
+                  First add secret{" "}
+                  <code className="text-xs">EXOTEL_WEBHOOK_TOKEN</code> (any
+                  random password) in Grok Build Secrets, then refresh this
+                  page. The URLs below need it.
+                </p>
+              ) : null}
+              <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm">
                 <li>
-                  Passthru start:{" "}
-                  <code className="break-all text-xs">
-                    {phoneSetup.flow.step1_passthru_start}
+                  <span className="font-medium">Click Passthru</span> (already
+                  on Call Start) → paste this URL → Method GET → Apply
+                  <code className="mt-1 block break-all rounded-lg bg-secondary/70 px-2 py-1.5 text-xs">
+                    {phoneSetup.flow.passthruUrl}
                   </code>
                 </li>
                 <li>
-                  Play (agent starts):{" "}
-                  <code className="break-all text-xs">
-                    {phoneSetup.flow.step2_play_agent}
-                  </code>
-                </li>
-                <li>{phoneSetup.flow.step3_listen}</li>
-                <li>
-                  Passthru turn:{" "}
-                  <code className="break-all text-xs">
-                    {phoneSetup.flow.step4_passthru_turn}
+                  <span className="font-medium">Drag Greeting</span> under
+                  Passthru → pick “Read text like a robot” / dynamic URL → paste
+                  this → Apply
+                  <code className="mt-1 block break-all rounded-lg bg-secondary/70 px-2 py-1.5 text-xs">
+                    {phoneSetup.flow.greetingUrl}
                   </code>
                 </li>
                 <li>
-                  Play reply:{" "}
-                  <code className="break-all text-xs">
-                    {phoneSetup.flow.step5_play_reply}
-                  </code>
+                  <span className="font-medium">Drag Hangup</span> after Greeting
+                  → click <span className="font-medium">SAVE</span> → call your
+                  Exotel trial number.
                 </li>
-                <li>{phoneSetup.flow.step6_loop}</li>
-                <li>{phoneSetup.flow.step7_end}</li>
               </ol>
               <p className="mt-3 text-xs text-muted-foreground">
                 {phoneSetup.note}

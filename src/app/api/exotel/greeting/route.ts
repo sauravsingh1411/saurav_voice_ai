@@ -6,24 +6,21 @@ import {
   hasExotel,
 } from "@/lib/exotel";
 import { audioPlayUrl } from "@/lib/security";
-import {
-  findCallByExternalId,
-  getPersona,
-} from "@/lib/store";
+import { findCallByExternalId, getPersona } from "@/lib/store";
 import { synthesizeSpeech } from "@/lib/tts";
 
 /**
- * Exotel Play applet "dynamic URL".
- * Returns/redirects to an MP3 of the AI greeting for this call.
+ * Exotel Greeting applet — paste this URL in "Read text like a robot".
+ * Must return text/plain: either an audio URL or spoken text.
+ * Also supports HEAD (Exotel probes before GET).
  */
-export async function GET(request: Request) {
-  await connection();
+async function buildGreetingBody(request: Request) {
   if (!hasExotel()) {
-    return new Response("Exotel not configured", { status: 503 });
+    return { status: 503, body: "Exotel not configured" };
   }
   const gate = assertExotelWebhook(request);
   if (!gate.ok) {
-    return new Response(gate.error, { status: 401 });
+    return { status: 401, body: gate.error };
   }
 
   const params = exotelParams(request);
@@ -41,13 +38,37 @@ export async function GET(request: Request) {
   if (speech.mode === "openai" && speech.audioId) {
     const playUrl = audioPlayUrl(publicBaseUrl(request.url), speech.audioId);
     if (playUrl) {
-      return Response.redirect(playUrl, 302);
+      return { status: 200, body: playUrl };
     }
   }
 
-  // Fallback: Exotel Play can read { text } JSON on some applet versions.
-  return Response.json(
-    { text },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return { status: 200, body: text };
+}
+
+function plain(body: string, status: number) {
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+export async function HEAD(request: Request) {
+  await connection();
+  const result = await buildGreetingBody(request);
+  return new Response(null, {
+    status: result.status,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+export async function GET(request: Request) {
+  await connection();
+  const result = await buildGreetingBody(request);
+  return plain(result.body, result.status);
 }
