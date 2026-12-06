@@ -12,6 +12,22 @@ function normalizeWhatsAppTo(raw: string) {
   return `whatsapp:${trimmed}`;
 }
 
+async function saveInbox(input: {
+  callId: string;
+  to: string;
+  body: string;
+  status: "mocked" | "sent" | "failed";
+}) {
+  await addWhatsAppMessage({
+    id: randomUUID(),
+    callId: input.callId,
+    to: input.to || "you",
+    body: input.body,
+    status: input.status,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 export async function deliverCallBrief(input: {
   callId: string;
   from: string;
@@ -32,15 +48,22 @@ export async function deliverCallBrief(input: {
     "";
 
   if (!toNumber) {
+    await saveInbox({
+      callId: input.callId,
+      to: "you (add WhatsApp number in profile)",
+      body,
+      status: "mocked",
+    });
     await updateCall(input.callId, {
-      whatsappStatus: "skipped",
+      whatsappStatus: "mocked",
       whatsappPreview: body,
-      whatsappError: "No owner WhatsApp number configured.",
+      whatsappError:
+        "Brief saved in Twin inbox. Add your WhatsApp number + Twilio WhatsApp sender to deliver to phone.",
     });
     return {
-      status: "skipped" as const,
+      status: "mocked" as const,
       body,
-      error: "No owner WhatsApp number configured.",
+      note: "Brief saved in Twin. Add WhatsApp number in Your style to deliver to your phone.",
     };
   }
 
@@ -60,13 +83,11 @@ export async function deliverCallBrief(input: {
         to: normalizeWhatsAppTo(toNumber),
         body,
       });
-      await addWhatsAppMessage({
-        id: randomUUID(),
+      await saveInbox({
         callId: input.callId,
         to: toNumber,
         body,
         status: "sent",
-        createdAt: new Date().toISOString(),
       });
       await updateCall(input.callId, {
         whatsappStatus: "sent",
@@ -76,34 +97,39 @@ export async function deliverCallBrief(input: {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "WhatsApp send failed";
-      await addWhatsAppMessage({
-        id: randomUUID(),
+      await saveInbox({
         callId: input.callId,
         to: toNumber,
         body,
         status: "failed",
-        createdAt: new Date().toISOString(),
       });
       await updateCall(input.callId, {
         whatsappStatus: "failed",
         whatsappPreview: body,
         whatsappError: message,
       });
-      return { status: "failed" as const, body, error: message };
+      return {
+        status: "failed" as const,
+        body,
+        error: message,
+        note: "Phone WhatsApp failed — brief is still saved in Twin inbox.",
+      };
     }
   }
 
-  await addWhatsAppMessage({
-    id: randomUUID(),
+  await saveInbox({
     callId: input.callId,
     to: toNumber,
     body,
     status: "mocked",
-    createdAt: new Date().toISOString(),
   });
   await updateCall(input.callId, {
     whatsappStatus: "mocked",
     whatsappPreview: body,
   });
-  return { status: "mocked" as const, body };
+  return {
+    status: "mocked" as const,
+    body,
+    note: "Brief saved in Twin. Add TWILIO_WHATSAPP_FROM secret to send to your phone.",
+  };
 }

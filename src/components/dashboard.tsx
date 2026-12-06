@@ -11,6 +11,7 @@ import {
   AudioLines,
   ArrowRight,
   Brain,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,13 @@ type SpeechPayload = {
   base64: string;
   voice?: string;
 } | null;
+
+type BriefDelivery = {
+  status?: string;
+  body?: string;
+  error?: string;
+  note?: string;
+};
 
 const TTS_VOICES = [
   "coral",
@@ -70,6 +78,52 @@ const emptyPersona: PersonaSettings = {
   agentEnabled: true,
 };
 
+async function apiFetch<T>(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<T> {
+  const res = await fetch(input, init);
+  const contentType = res.headers.get("content-type") || "";
+  const raw = await res.text();
+
+  let data: Record<string, unknown> = {};
+  if (raw.trim()) {
+    if (contentType.includes("application/json") || raw.trim().startsWith("{")) {
+      try {
+        data = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        throw new Error(
+          res.ok
+            ? "Server returned invalid JSON. Refresh and try again."
+            : `Request failed (${res.status}). Refresh and sign in if asked.`,
+        );
+      }
+    } else if (
+      /sign.?up|sign.?in|log.?in|create account/i.test(raw) ||
+      res.status === 401 ||
+      res.status === 403
+    ) {
+      throw new Error(
+        "Sign in to Cursor is required for this private Twin app. Open the app while signed in, then retry.",
+      );
+    } else if (!res.ok) {
+      throw new Error(`Request failed (${res.status}). Try again.`);
+    } else {
+      throw new Error("Unexpected server response. Refresh and try again.");
+    }
+  }
+
+  if (!res.ok) {
+    const err =
+      typeof data.error === "string"
+        ? data.error
+        : `Request failed (${res.status})`;
+    throw new Error(err);
+  }
+
+  return data as T;
+}
+
 function playSpeech(audio: SpeechPayload) {
   if (!audio?.base64) return;
   const src = `data:${audio.mimeType};base64,${audio.base64}`;
@@ -99,19 +153,19 @@ export function Dashboard() {
   const [callerNumber, setCallerNumber] = useState("+91 98765 43210");
   const [draft, setDraft] = useState("");
   const [turnBusy, setTurnBusy] = useState(false);
+  const [lastBrief, setLastBrief] = useState<{
+    delivery: BriefDelivery;
+    call: CallRecord | null;
+  } | null>(null);
 
   async function refreshAll() {
-    const [settingsRes, callsRes, inboxRes] = await Promise.all([
-      fetch("/api/settings"),
-      fetch("/api/calls"),
-      fetch("/api/whatsapp/inbox"),
+    const [settings, callsJson, inboxJson] = await Promise.all([
+      apiFetch<{ persona: PersonaSettings; integrations: Integrations }>(
+        "/api/settings",
+      ),
+      apiFetch<{ calls: CallRecord[] }>("/api/calls"),
+      apiFetch<{ messages: WhatsAppMessage[] }>("/api/whatsapp/inbox"),
     ]);
-    if (!settingsRes.ok || !callsRes.ok || !inboxRes.ok) {
-      throw new Error("Failed to load dashboard data");
-    }
-    const settings = await settingsRes.json();
-    const callsJson = await callsRes.json();
-    const inboxJson = await inboxRes.json();
     setPersona(settings.persona);
     setIntegrations(settings.integrations);
     setCalls(callsJson.calls);
@@ -134,13 +188,14 @@ export function Dashboard() {
     setSaveState("saving");
     setError(null);
     try {
-      const res = await fetch("/api/settings", {
+      const data = await apiFetch<{
+        persona: PersonaSettings;
+        integrations: Integrations;
+      }>("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(persona),
       });
-      if (!res.ok) throw new Error("Could not save profile");
-      const data = await res.json();
       setPersona(data.persona);
       setIntegrations(data.integrations);
       setSaveState("saved");
@@ -153,18 +208,21 @@ export function Dashboard() {
 
   async function startDemo() {
     setError(null);
+    setLastBrief(null);
     setTurnBusy(true);
     try {
-      const res = await fetch("/api/demo/start", {
+      const data = await apiFetch<{
+        call: CallRecord;
+        audio: SpeechPayload;
+      }>("/api/demo/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ from: callerNumber }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not start demo call");
       setActiveCall(data.call);
+      setPersona((p) => ({ ...p, agentEnabled: true }));
       setDraft("");
-      playSpeech(data.audio as SpeechPayload);
+      playSpeech(data.audio);
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Demo start failed");
@@ -178,16 +236,17 @@ export function Dashboard() {
     setTurnBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/demo/turn", {
+      const data = await apiFetch<{
+        call: CallRecord;
+        audio: SpeechPayload;
+      }>("/api/demo/turn", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callId: activeCall.id, text: draft.trim() }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Turn failed");
       setActiveCall(data.call);
       setDraft("");
-      playSpeech(data.audio as SpeechPayload);
+      playSpeech(data.audio);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Turn failed");
     } finally {
@@ -200,14 +259,19 @@ export function Dashboard() {
     setTurnBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/demo/end", {
+      const data = await apiFetch<{
+        call: CallRecord;
+        delivery: BriefDelivery;
+      }>("/api/demo/end", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callId: activeCall.id }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not end call");
       setActiveCall(null);
+      setLastBrief({
+        delivery: data.delivery || {},
+        call: data.call || null,
+      });
       await refreshAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : "End call failed");
@@ -273,7 +337,7 @@ export function Dashboard() {
           <Badge variant={integrations.twilioWhatsApp ? "default" : "secondary"}>
             {integrations.twilioWhatsApp
               ? "WhatsApp live"
-              : "WhatsApp brief mocked"}
+              : "WhatsApp brief in Twin inbox"}
           </Badge>
         </div>
       </header>
@@ -284,6 +348,41 @@ export function Dashboard() {
         </div>
       ) : null}
 
+      {lastBrief ? (
+        <section className="animate-soft-rise rounded-3xl border border-primary/30 bg-[#e7f8ef] p-5 text-[#0b3d2c] shadow-sm sm:p-6">
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <MessageSquareText className="size-4" />
+              <h2 className="font-heading text-xl font-semibold">
+                Private brief ready
+              </h2>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-[#0b3d2c]"
+              onClick={() => setLastBrief(null)}
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+          <p className="mb-3 text-sm opacity-80">
+            {lastBrief.delivery.status === "sent"
+              ? "Sent to your WhatsApp."
+              : lastBrief.delivery.note ||
+                "Saved in Twin inbox below. Phone WhatsApp needs TWILIO_WHATSAPP_FROM."}
+            {lastBrief.delivery.error
+              ? ` (${lastBrief.delivery.error})`
+              : ""}
+          </p>
+          <pre className="whitespace-pre-wrap rounded-2xl bg-white/70 p-4 font-sans text-sm leading-relaxed">
+            {lastBrief.delivery.body ||
+              lastBrief.call?.whatsappPreview ||
+              "Brief generated."}
+          </pre>
+        </section>
+      ) : null}
+
       <section className="animate-soft-rise rounded-3xl border border-border/80 bg-card/75 p-5 shadow-sm backdrop-blur sm:p-6">
         <div className="mb-3 flex items-center gap-2">
           <Phone className="size-4 text-primary" />
@@ -292,27 +391,19 @@ export function Dashboard() {
           </h2>
         </div>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Your personal SIM cannot run AI audio by itself — the mobile network
-          only connects two phones. Phase 1 uses{" "}
-          <strong className="font-medium text-foreground">call forwarding</strong>:
-          when someone dials your number, the call is forwarded to your Twin
-          line. The twin talks as you (ChatGPT brain + your cloned voice). After
-          hang-up, only you get the WhatsApp summary.
+          Practice mode works now without a Twilio phone number. Real friend
+          calls need call forwarding to a Twin VoIP line when your Twilio account
+          can issue one.
         </p>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-2">
           <Step label="Caller dials your phone" value={persona.personalPhone || "your number"} />
           <ArrowRight className="hidden size-4 text-muted-foreground sm:block" />
           <Step label="Forwarded to Twin line" value={persona.twinPhone || "Twilio / VoIP number"} />
           <ArrowRight className="hidden size-4 text-muted-foreground sm:block" />
-          <Step label="Talks as you" value="ChatGPT + voice clone" />
+          <Step label="Talks as AI for you" value="ChatGPT + OpenAI voice" />
           <ArrowRight className="hidden size-4 text-muted-foreground sm:block" />
-          <Step label="Private brief" value="WhatsApp → you" />
+          <Step label="Private brief" value="Twin inbox → WhatsApp" />
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">
-          Twilio (or Telnyx / Vapi) is just the phone pipe that receives the
-          forwarded call — not a replacement for your identity. Without a
-          telephony pipe, there is nowhere for the carrier to send the audio.
-        </p>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -455,8 +546,9 @@ export function Dashboard() {
             <div className="flex items-start gap-2 rounded-2xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
               <Brain className="mt-0.5 size-3.5 shrink-0" />
               <p>
-                Brain = ChatGPT. Voice = OpenAI TTS (clone later). Phone =
-                call-forward when ready. WhatsApp brief = private, for you only.
+                Brain = ChatGPT. Voice = OpenAI TTS. Practice works without a
+                phone line. WhatsApp brief always lands in Twin inbox; phone
+                delivery needs Twilio WhatsApp.
               </p>
             </div>
           </div>
@@ -477,8 +569,8 @@ export function Dashboard() {
             <h2 className="font-heading text-xl font-semibold">Practice as you</h2>
           </div>
           <p className="text-sm text-muted-foreground">
-            Simulate a caller. The assistant should sound natural in your style
-            and disclose it is AI. Ending the call drafts your private brief.
+            Simulate a caller. Ending the call always creates your private brief
+            in Twin — even when phone WhatsApp is not configured yet.
           </p>
 
           {!activeCall ? (
@@ -492,7 +584,7 @@ export function Dashboard() {
               <Button
                 className="w-full gap-2"
                 onClick={startDemo}
-                disabled={turnBusy || !persona.agentEnabled}
+                disabled={turnBusy}
               >
                 <Phone className="size-4" />
                 Start practice call
@@ -507,7 +599,7 @@ export function Dashboard() {
                 <div>
                   <p className="font-medium">Live with {activeCall.from}</p>
                   <p className="text-xs text-muted-foreground">
-                    You are {persona.displayName} · {activeCall.transcript.length}{" "}
+                    AI for {persona.displayName} · {activeCall.transcript.length}{" "}
                     turns
                   </p>
                 </div>
@@ -525,7 +617,7 @@ export function Dashboard() {
                       }`}
                     >
                       <p className="mb-1 text-[10px] uppercase tracking-wide opacity-70">
-                        {m.role === "caller" ? "Caller" : persona.displayName}
+                        {m.role === "caller" ? "Caller" : "AI assistant"}
                       </p>
                       {m.text}
                     </div>
@@ -560,7 +652,7 @@ export function Dashboard() {
                 disabled={turnBusy}
               >
                 <PhoneOff className="size-4" />
-                End call → WhatsApp brief to you
+                End call → private brief
               </Button>
             </div>
           )}
@@ -604,7 +696,7 @@ export function Dashboard() {
                         {call.summary.overview}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        WhatsApp: {call.whatsappStatus}
+                        Brief: {call.whatsappStatus}
                         {call.summary.actionNeeded ? " · you may want to jump in" : ""}
                       </p>
                     </div>

@@ -4,7 +4,26 @@ import { deliverCallBrief } from "./whatsapp";
 
 export async function finishCall(callId: string) {
   const call = await getCall(callId);
-  if (!call) throw new Error("Call not found");
+  if (!call) {
+    return {
+      error: "Call not found",
+      status: 404 as const,
+    };
+  }
+
+  if (call.status === "completed" && call.summary) {
+    return {
+      call,
+      delivery: {
+        status: call.whatsappStatus,
+        body: call.whatsappPreview || "",
+        note:
+          call.whatsappStatus === "mocked"
+            ? "Brief already saved in Twin inbox."
+            : undefined,
+      },
+    };
+  }
 
   const persona = await getPersona();
   const { summary } = await generateCallSummary({

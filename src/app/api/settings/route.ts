@@ -20,31 +20,43 @@ const patchSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const user = await requireAppUser(request);
-  if (user instanceof Response) return user;
+  try {
+    const user = await requireAppUser(request);
+    if (user instanceof Response) return user;
 
-  const persona = await getPersona();
-  return privateJson({
-    persona,
-    integrations: integrationStatus(),
-  });
+    const persona = await getPersona();
+    return privateJson({
+      persona,
+      integrations: integrationStatus(),
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not load settings";
+    return privateJson({ error: message }, { status: 500 });
+  }
 }
 
 export async function PUT(request: Request) {
-  const user = await requireAppUser(request);
-  if (user instanceof Response) return user;
+  try {
+    const user = await requireAppUser(request);
+    if (user instanceof Response) return user;
 
-  const body = await request.json().catch(() => null);
-  const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) {
-    return privateJson(
-      { error: "Invalid settings", details: parsed.error.flatten() },
-      { status: 400 },
-    );
+    const body = await request.json().catch(() => null);
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) {
+      return privateJson(
+        { error: "Invalid settings", details: parsed.error.flatten() },
+        { status: 400 },
+      );
+    }
+    const persona = await updatePersona(parsed.data);
+    return privateJson({
+      persona,
+      integrations: integrationStatus(),
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not save settings";
+    return privateJson({ error: message }, { status: 500 });
   }
-  const persona = await updatePersona(parsed.data);
-  return privateJson({
-    persona,
-    integrations: integrationStatus(),
-  });
 }
