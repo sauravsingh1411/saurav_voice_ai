@@ -356,7 +356,7 @@ export function Dashboard() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {exotel.configured
                   ? "Paste this loop into App Bazaar on your trial number — back-and-forth talk, no Voicebot wait."
-                  : "Exotel secrets missing — add them, then paste these URLs."}
+                  : "Add Exotel API secrets plus APP_INTERNAL_SECRET or EXOTEL_WEBHOOK_TOKEN, then paste these URLs."}
               </p>
               <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
                 <li>

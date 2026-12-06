@@ -1,5 +1,9 @@
 import { integrationStatus, publicBaseUrl } from "@/lib/config";
-import { exotelFlowUrls, hasExotel } from "@/lib/exotel";
+import {
+  exotelFlowUrls,
+  exotelWebhookSecret,
+  hasExotel,
+} from "@/lib/exotel";
 import { privateJson, requireAppUser } from "@/lib/security";
 
 /** Owner-only: exact Exotel App Bazaar URLs for the talk loop. */
@@ -8,8 +12,10 @@ export async function GET(request: Request) {
   if (user instanceof Response) return user;
 
   const urls = exotelFlowUrls(request.url);
+  const secretReady = Boolean(exotelWebhookSecret());
+
   return privateJson({
-    configured: hasExotel(),
+    configured: hasExotel() && secretReady,
     baseUrl: publicBaseUrl(request.url),
     integrations: integrationStatus(),
     flow: {
@@ -21,6 +27,8 @@ export async function GET(request: Request) {
       step6_loop: "Connect step5 back to step3 (Record) so talk continues",
       step7_passthru_end: urls.complete,
     },
-    note: "No Voicebot needed. Wire a loop: Record → Turn URL (200) → Play reply → Record again. On Turn 302 → Complete URL → Hangup.",
+    note: secretReady
+      ? "No Voicebot needed. Wire Record → Turn (200) → Play reply → Record. On Turn 302 → Complete → Hangup."
+      : "Add APP_INTERNAL_SECRET or EXOTEL_WEBHOOK_TOKEN in secrets first — phone URLs stay locked until then.",
   });
 }
