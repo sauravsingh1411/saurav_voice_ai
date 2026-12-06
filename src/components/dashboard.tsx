@@ -598,9 +598,9 @@ export function Dashboard() {
                   }
                 />
               </Field>
-              <Field label="Forwarding / Twin number">
+              <Field label="Your Exotel trial number">
                 <Input
-                  placeholder="Exotel or Twilio number"
+                  placeholder="+91… (Exotel)"
                   value={draftPersona.twinPhone}
                   onChange={(e) =>
                     setDraftPersona((p) => ({
