@@ -1,6 +1,6 @@
 import twilio from "twilio";
 import { publicBaseUrl } from "@/lib/config";
-import { requireTwilioSignature } from "@/lib/security";
+import { checkRateLimit, requireTwilioSignature } from "@/lib/security";
 import { createCall, getPersona } from "@/lib/store";
 import { speakOnCall } from "@/lib/twilio-speak";
 
@@ -12,14 +12,38 @@ export async function POST(request: Request) {
   const to = verified.params.To || "twin";
   const callSid = verified.params.CallSid || "";
 
-  const persona = await getPersona();
   const VoiceResponse = twilio.twiml.VoiceResponse;
   const twiml = new VoiceResponse();
+  const persona = await getPersona();
+
+  const globalLimit = checkRateLimit({
+    key: "phone-openai:global",
+    limit: 40,
+    windowMs: 60 * 60 * 1000,
+  });
+  const callerLimit = checkRateLimit({
+    key: `phone-openai:from:${from}`,
+    limit: 8,
+    windowMs: 60 * 60 * 1000,
+  });
+
+  if (!globalLimit.ok || !callerLimit.ok) {
+    await speakOnCall({
+      twiml,
+      text: `Hey, you've reached ${persona.displayName}'s AI assistant. We're at capacity right now — please try again later or WhatsApp.`,
+      voice: persona.openaiTtsVoice,
+      requestUrl: request.url,
+    });
+    twiml.hangup();
+    return new Response(twiml.toString(), {
+      headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
+    });
+  }
 
   if (!persona.agentEnabled) {
     await speakOnCall({
       twiml,
-      text: `Hey, you've reached ${persona.displayName}. Can't talk right now — ping me on WhatsApp.`,
+      text: `Hey, you've reached ${persona.displayName}'s AI assistant. Can't talk right now — ping on WhatsApp.`,
       voice: persona.openaiTtsVoice,
       requestUrl: request.url,
     });

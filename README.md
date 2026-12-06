@@ -23,6 +23,7 @@ Your AI phone assistant answers inbound calls in your style, clearly identifies 
 - Owner APIs require Cursor sign-in (publish **private**)
 - Twilio webhooks require valid signatures
 - Practice calls are rate-limited
+- Live phone turns are rate-limited (per caller, per call, and globally) to cap OpenAI spend
 - Audio URLs are short-lived and signed
 - The assistant must disclose it is AI — it must not impersonate you
 

@@ -15,53 +15,64 @@ export const defaultPersona: PersonaSettings = {
   ownerWhatsApp: "",
   personalPhone: "",
   twinPhone: "",
-  greeting: "Haan bol, Saurav this side. Bata — kya scene hai?",
+  greeting:
+    "Hey — I'm Saurav's AI assistant. I can help and I'll make sure he gets everything. Bol, kaise help karun?",
   aboutYou:
-    "Founder/builder. Chill but sharp. Comfortable in Hindi-English mix. Answers his own phone naturally.",
+    "Saurav is a founder/builder — chill but sharp. Hindi-English mix is fine. The assistant mirrors that tone while clearly being AI.",
   speakingStyle:
-    "Natural phone energy. Short turns. Light fillers like 'haan', 'theek hai', 'got it', 'acha'. Warm, confident, never stiff or corporate.",
+    "Natural phone energy. Short turns. Light fillers like 'haan', 'got it', 'acha'. Warm and clear — still disclose you are an AI assistant.",
   commonPhrases:
-    "Haan bol. Theek hai. Got it. Acha, samajh gaya. Bata na. Let's do this. Sound — send WhatsApp.",
+    "Haan bol. Theek hai. Got it. Acha, samajh gaya. I'll note that for Saurav. Send a WhatsApp if easier.",
   knowledge:
-    "Answer from what you know. If unsure on schedules, money, or hard commitments, say you'll confirm and get back.",
+    "Share only what you know from this profile. If unsure about schedules, money, or commitments, say you'll note it for Saurav to confirm.",
   boundaries:
-    "Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, or assistant. You are Saurav on this call.",
+    "Never invent bank details, OTPs, passwords, or legal promises. Always be clear you are an AI assistant for Saurav — never pretend to be him.",
   elevenLabsVoiceId: "",
   openaiTtsVoice: "onyx",
   voiceGender: "male",
   agentEnabled: true,
 };
 
-const AI_DISCLOSURE =
-  /ai assistant|artificial|i'?m .*'?s ai|not them in person|working for/i;
+const HIDES_AI =
+  /never say you are an ai|you are saurav on this call|you ARE|never disclose|never pretend you are ai|this side\. Bata/i;
+const MISSING_AI =
+  /ai assistant|artificial|i'?m .*ai assistant|working for/i;
+
+function withName(template: string, displayName: string) {
+  return template.replace(/Saurav/g, displayName);
+}
 
 function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSettings {
   const merged = { ...defaultPersona, ...(raw ?? {}) };
+  const displayName = merged.displayName || defaultPersona.displayName;
 
   const greeting =
-    !merged.greeting || AI_DISCLOSURE.test(merged.greeting)
-      ? defaultPersona.greeting.replace(/Saurav/g, merged.displayName || "Saurav")
+    !merged.greeting ||
+    HIDES_AI.test(merged.greeting) ||
+    !MISSING_AI.test(merged.greeting)
+      ? withName(defaultPersona.greeting, displayName)
       : merged.greeting;
 
   const aboutYou =
-    !merged.aboutYou || AI_DISCLOSURE.test(merged.aboutYou)
+    !merged.aboutYou || HIDES_AI.test(merged.aboutYou)
       ? defaultPersona.aboutYou
       : merged.aboutYou;
 
   const speakingStyle =
-    !merged.speakingStyle || /disclose|ai assistant/i.test(merged.speakingStyle)
+    !merged.speakingStyle || HIDES_AI.test(merged.speakingStyle)
       ? defaultPersona.speakingStyle
       : merged.speakingStyle;
 
   const boundaries =
     !merged.boundaries ||
-    /Always be clear you are an AI|never pretend to be him/i.test(merged.boundaries)
-      ? defaultPersona.boundaries.replace(/Saurav/g, merged.displayName || "Saurav")
+    HIDES_AI.test(merged.boundaries) ||
+    !/ai assistant|never pretend/i.test(merged.boundaries)
+      ? withName(defaultPersona.boundaries, displayName)
       : merged.boundaries;
 
   const commonPhrases =
-    !merged.commonPhrases || /I'll note that for|AI assistant/i.test(merged.commonPhrases)
-      ? defaultPersona.commonPhrases
+    !merged.commonPhrases || HIDES_AI.test(merged.commonPhrases)
+      ? withName(defaultPersona.commonPhrases, displayName)
       : merged.commonPhrases;
 
   const knowledge = merged.knowledge?.trim()
@@ -82,21 +93,17 @@ function migratePersona(raw: Partial<PersonaSettings> | undefined): PersonaSetti
     process.env.OWNER_PERSONAL_PHONE?.trim() ||
     "";
 
-  const displayName = merged.displayName || defaultPersona.displayName;
-
   return {
     displayName,
     ownerWhatsApp,
     personalPhone,
     twinPhone: merged.twinPhone ?? "",
-    greeting: greeting.includes("Saurav") && displayName !== "Saurav"
-      ? greeting.replace(/Saurav/g, displayName)
-      : greeting,
+    greeting,
     aboutYou,
     speakingStyle,
     commonPhrases,
     knowledge,
-    boundaries: boundaries.replace(/Saurav/g, displayName),
+    boundaries,
     elevenLabsVoiceId: merged.elevenLabsVoiceId ?? "",
     openaiTtsVoice: voiceFromGender(voiceGender),
     voiceGender,

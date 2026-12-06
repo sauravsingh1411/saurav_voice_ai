@@ -308,7 +308,8 @@ export function Dashboard() {
           <section className="rounded-2xl border border-border/80 bg-card/80 p-5">
             <h2 className="font-heading text-lg font-semibold">Test call</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Practice before real calls. Voice follows your male/female choice.
+              Practice before real calls. Twin uses your style and discloses it is
+              AI. Voice follows male/female.
             </p>
 
             {!activeCall ? (

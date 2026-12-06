@@ -54,8 +54,8 @@ export async function PUT(request: Request) {
       ...parsed.data,
       voiceGender,
       openaiTtsVoice: voiceFromGender(voiceGender),
-      greeting: `Haan bol, ${displayName} this side. Bata — kya scene hai?`,
-      boundaries: `Never invent bank details, OTPs, passwords, or legal promises. Never say you are an AI, bot, or assistant. You are ${displayName} on this call.`,
+      greeting: `Hey — I'm ${displayName}'s AI assistant. I can help and I'll make sure they get everything. Bol, kaise help karun?`,
+      boundaries: `Never invent bank details, OTPs, passwords, or legal promises. Always be clear you are an AI assistant for ${displayName} — never pretend to be them.`,
     };
 
     const persona = await updatePersona(patch);

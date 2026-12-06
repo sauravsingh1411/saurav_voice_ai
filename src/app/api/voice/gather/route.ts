@@ -1,13 +1,16 @@
 import twilio from "twilio";
 import { generateAgentReply } from "@/lib/agent";
 import { publicBaseUrl } from "@/lib/config";
-import { requireTwilioSignature } from "@/lib/security";
+import { checkRateLimit, requireTwilioSignature } from "@/lib/security";
 import {
   appendTranscript,
   getCall,
   getPersona,
+  updateCall,
 } from "@/lib/store";
 import { speakOnCall } from "@/lib/twilio-speak";
+
+const MAX_CALLER_TURNS = 8;
 
 export async function POST(request: Request) {
   const verified = await requireTwilioSignature(request);
@@ -27,11 +30,42 @@ export async function POST(request: Request) {
   if (!call || call.source !== "phone") {
     await speakOnCall({
       twiml,
-      text: "Sorry, connection glitch — call me again in a bit.",
+      text: "Sorry, connection glitch — call again in a bit.",
       voice: persona.openaiTtsVoice,
       requestUrl: request.url,
     });
     twiml.hangup();
+    return new Response(twiml.toString(), {
+      headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
+    });
+  }
+
+  const spendLimit = checkRateLimit({
+    key: `phone-openai:call:${call.id}`,
+    limit: MAX_CALLER_TURNS,
+    windowMs: 60 * 60 * 1000,
+  });
+  const globalLimit = checkRateLimit({
+    key: "phone-openai:turns",
+    limit: 120,
+    windowMs: 60 * 60 * 1000,
+  });
+
+  const callerTurns = call.transcript.filter((m) => m.role === "caller").length;
+  if (!spendLimit.ok || !globalLimit.ok || callerTurns >= MAX_CALLER_TURNS) {
+    await speakOnCall({
+      twiml,
+      text: `Thanks — I've noted this for ${persona.displayName}. Please WhatsApp if there's more. Bye.`,
+      voice: persona.openaiTtsVoice,
+      requestUrl: request.url,
+    });
+    twiml.hangup();
+    if (call.status === "in_progress") {
+      await updateCall(call.id, {
+        status: "completed",
+        endedAt: new Date().toISOString(),
+      });
+    }
     return new Response(twiml.toString(), {
       headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
     });
@@ -65,6 +99,23 @@ export async function POST(request: Request) {
       text: "Still here — bol na.",
       voice: persona.openaiTtsVoice,
       requestUrl: request.url,
+    });
+  }
+
+  const nextTurns =
+    (await getCall(call.id))?.transcript.filter((m) => m.role === "caller")
+      .length ?? callerTurns + (speechResult ? 1 : 0);
+
+  if (nextTurns >= MAX_CALLER_TURNS) {
+    await speakOnCall({
+      twiml,
+      text: `Got it — I'll make sure ${persona.displayName} gets this. Take care.`,
+      voice: persona.openaiTtsVoice,
+      requestUrl: request.url,
+    });
+    twiml.hangup();
+    return new Response(twiml.toString(), {
+      headers: { "Content-Type": "text/xml", "Cache-Control": "no-store" },
     });
   }
 
